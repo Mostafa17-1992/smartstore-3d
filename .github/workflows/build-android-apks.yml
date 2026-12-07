@@ -19,10 +19,10 @@ jobs:
           gradle-version: '8.7'
       - name: Build Admin APK
         working-directory: android-admin-app
-        run: gradle assembleDebug
+        run: gradle assembleDebug -Pandroid.useAndroidX=true -Pandroid.enableJetifier=true
       - name: Build Customer APK
         working-directory: android-customer-app
-        run: gradle assembleDebug
+        run: gradle assembleDebug -Pandroid.useAndroidX=true -Pandroid.enableJetifier=true
       - name: Upload Admin APK
         uses: actions/upload-artifact@v4
         with:
