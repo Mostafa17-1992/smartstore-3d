@@ -1,0 +1,1078 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>بوابة التراخيص وإنشاء المتاجر | SmartStore 3D Licensing</title>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&family=Orbitron:wght@600;800&display=swap" rel="stylesheet">
+  <!-- Firebase SDK (Cloud Real-time Database) -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js">
+async function downloadStoreAndroidBundle(storeId) {
+  if (typeof JSZip === "undefined") {
+    return show3DAlert("تنبيه", "مكتبة ضغط الحزم قيد التحميل، يرجى المحاولة بعد ثوانٍ.", "warning");
+  }
+  const reg = getRegistry();
+  const st = reg.stores[storeId];
+  if (!st) return;
+
+  const baseUrl = window.location.href.replace(/licensing\.html.*$/i, "index.html");
+  const zip = new JSZip();
+  const pkgName = "com.smartstore.store_" + storeId.toLowerCase().replace(/[^a-z0-9]/g, "");
+
+  zip.file("app/src/main/java/" + pkgName.replace(/\./g, "/") + "/MainActivity.kt", `package ${pkgName}
+
+import android.os.Bundle
+import android.webkit.WebChromeClient
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.appcompat.app.AppCompatActivity
+
+/**
+ * SmartStore 3D - Dedicated Store & GM Android App
+ * Bound Store ID: ${storeId} (${st.nameAr})
+ * Supports: Browse, Customer Login/Register, Checkout, and Full GM Dashboard
+ */
+class MainActivity : AppCompatActivity() {
+    private lateinit var webView: WebView
+    private val storeUrl = "${baseUrl}?store=${storeId}"
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        webView = WebView(this)
+        setContentView(webView)
+        val s: WebSettings = webView.settings
+        s.javaScriptEnabled = true
+        s.domStorageEnabled = true
+        s.allowFileAccess = true
+        s.databaseEnabled = true
+        webView.webViewClient = WebViewClient()
+        webView.webChromeClient = WebChromeClient()
+        webView.loadUrl(storeUrl)
+    }
+
+    override fun onBackPressed() {
+        if (webView.canGoBack()) webView.goBack() else super.onBackPressed()
+    }
+}
+`);
+
+  zip.file("app/src/main/AndroidManifest.xml", `<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <application
+        android:allowBackup="true"
+        android:label="${st.nameAr}"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.AppCompat.DayNight.NoActionBar"
+        android:usesCleartextTraffic="true">
+        <activity android:name=".MainActivity" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
+`);
+
+  zip.file("app/build.gradle.kts", `plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+}
+android {
+    namespace = "${pkgName}"
+    compileSdk = 34
+    defaultConfig {
+        applicationId = "${pkgName}"
+        minSdk = 24
+        targetSdk = 34
+        versionCode = 1
+        versionName = "1.0"
+    }
+    compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
+    kotlinOptions { jvmTarget = "17" }
+}
+dependencies {
+    implementation("androidx.appcompat:appcompat:1.7.0")
+}
+`);
+
+  zip.file(".github/workflows/build-apk.yml", `name: Build ${storeId} APK
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: 'temurin', java-version: '17' }
+      - name: Build Debug APK
+        run: ./gradlew assembleDebug
+      - uses: actions/upload-artifact@v4
+        with: { name: "${storeId}-apk", path: "app/build/outputs/apk/debug/*.apk" }
+`);
+
+  zip.file("STORE_CONFIG.json", JSON.stringify({
+    storeId: st.storeId,
+    storeNameAr: st.nameAr,
+    storeNameEn: st.nameEn,
+    boundUrl: `${baseUrl}?store=${storeId}`,
+    licenseKey: st.licenseKey,
+    features: ["browse", "customer_login", "customer_register", "checkout", "gm_full_dashboard", "cloud_firestore_sync"]
+  }, null, 2));
+
+  const blob = await zip.generateAsync({ type: "blob" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `SmartStore3D_${storeId}_Android_APK_Bundle.zip`;
+  a.click();
+  show3DAlert("تم التوليد بنجاح", `تم توليد حزمة الأندرويد الخاصة بالمتجر (${storeId}) شاملةً كود الربط وملف بناء الـ APK التلقائي!`, "success");
+}
+
+</script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js">
+async function downloadStoreAndroidBundle(storeId) {
+  if (typeof JSZip === "undefined") {
+    return show3DAlert("تنبيه", "مكتبة ضغط الحزم قيد التحميل، يرجى المحاولة بعد ثوانٍ.", "warning");
+  }
+  const reg = getRegistry();
+  const st = reg.stores[storeId];
+  if (!st) return;
+
+  const baseUrl = window.location.href.replace(/licensing\.html.*$/i, "index.html");
+  const zip = new JSZip();
+  const pkgName = "com.smartstore.store_" + storeId.toLowerCase().replace(/[^a-z0-9]/g, "");
+
+  zip.file("app/src/main/java/" + pkgName.replace(/\./g, "/") + "/MainActivity.kt", `package ${pkgName}
+
+import android.os.Bundle
+import android.webkit.WebChromeClient
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.appcompat.app.AppCompatActivity
+
+/**
+ * SmartStore 3D - Dedicated Store & GM Android App
+ * Bound Store ID: ${storeId} (${st.nameAr})
+ * Supports: Browse, Customer Login/Register, Checkout, and Full GM Dashboard
+ */
+class MainActivity : AppCompatActivity() {
+    private lateinit var webView: WebView
+    private val storeUrl = "${baseUrl}?store=${storeId}"
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        webView = WebView(this)
+        setContentView(webView)
+        val s: WebSettings = webView.settings
+        s.javaScriptEnabled = true
+        s.domStorageEnabled = true
+        s.allowFileAccess = true
+        s.databaseEnabled = true
+        webView.webViewClient = WebViewClient()
+        webView.webChromeClient = WebChromeClient()
+        webView.loadUrl(storeUrl)
+    }
+
+    override fun onBackPressed() {
+        if (webView.canGoBack()) webView.goBack() else super.onBackPressed()
+    }
+}
+`);
+
+  zip.file("app/src/main/AndroidManifest.xml", `<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <application
+        android:allowBackup="true"
+        android:label="${st.nameAr}"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.AppCompat.DayNight.NoActionBar"
+        android:usesCleartextTraffic="true">
+        <activity android:name=".MainActivity" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
+`);
+
+  zip.file("app/build.gradle.kts", `plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+}
+android {
+    namespace = "${pkgName}"
+    compileSdk = 34
+    defaultConfig {
+        applicationId = "${pkgName}"
+        minSdk = 24
+        targetSdk = 34
+        versionCode = 1
+        versionName = "1.0"
+    }
+    compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
+    kotlinOptions { jvmTarget = "17" }
+}
+dependencies {
+    implementation("androidx.appcompat:appcompat:1.7.0")
+}
+`);
+
+  zip.file(".github/workflows/build-apk.yml", `name: Build ${storeId} APK
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: 'temurin', java-version: '17' }
+      - name: Build Debug APK
+        run: ./gradlew assembleDebug
+      - uses: actions/upload-artifact@v4
+        with: { name: "${storeId}-apk", path: "app/build/outputs/apk/debug/*.apk" }
+`);
+
+  zip.file("STORE_CONFIG.json", JSON.stringify({
+    storeId: st.storeId,
+    storeNameAr: st.nameAr,
+    storeNameEn: st.nameEn,
+    boundUrl: `${baseUrl}?store=${storeId}`,
+    licenseKey: st.licenseKey,
+    features: ["browse", "customer_login", "customer_register", "checkout", "gm_full_dashboard", "cloud_firestore_sync"]
+  }, null, 2));
+
+  const blob = await zip.generateAsync({ type: "blob" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `SmartStore3D_${storeId}_Android_APK_Bundle.zip`;
+  a.click();
+  show3DAlert("تم التوليد بنجاح", `تم توليد حزمة الأندرويد الخاصة بالمتجر (${storeId}) شاملةً كود الربط وملف بناء الـ APK التلقائي!`, "success");
+}
+
+</script>
+  <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js">
+async function downloadStoreAndroidBundle(storeId) {
+  if (typeof JSZip === "undefined") {
+    return show3DAlert("تنبيه", "مكتبة ضغط الحزم قيد التحميل، يرجى المحاولة بعد ثوانٍ.", "warning");
+  }
+  const reg = getRegistry();
+  const st = reg.stores[storeId];
+  if (!st) return;
+
+  const baseUrl = window.location.href.replace(/licensing\.html.*$/i, "index.html");
+  const zip = new JSZip();
+  const pkgName = "com.smartstore.store_" + storeId.toLowerCase().replace(/[^a-z0-9]/g, "");
+
+  zip.file("app/src/main/java/" + pkgName.replace(/\./g, "/") + "/MainActivity.kt", `package ${pkgName}
+
+import android.os.Bundle
+import android.webkit.WebChromeClient
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.appcompat.app.AppCompatActivity
+
+/**
+ * SmartStore 3D - Dedicated Store & GM Android App
+ * Bound Store ID: ${storeId} (${st.nameAr})
+ * Supports: Browse, Customer Login/Register, Checkout, and Full GM Dashboard
+ */
+class MainActivity : AppCompatActivity() {
+    private lateinit var webView: WebView
+    private val storeUrl = "${baseUrl}?store=${storeId}"
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        webView = WebView(this)
+        setContentView(webView)
+        val s: WebSettings = webView.settings
+        s.javaScriptEnabled = true
+        s.domStorageEnabled = true
+        s.allowFileAccess = true
+        s.databaseEnabled = true
+        webView.webViewClient = WebViewClient()
+        webView.webChromeClient = WebChromeClient()
+        webView.loadUrl(storeUrl)
+    }
+
+    override fun onBackPressed() {
+        if (webView.canGoBack()) webView.goBack() else super.onBackPressed()
+    }
+}
+`);
+
+  zip.file("app/src/main/AndroidManifest.xml", `<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <application
+        android:allowBackup="true"
+        android:label="${st.nameAr}"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.AppCompat.DayNight.NoActionBar"
+        android:usesCleartextTraffic="true">
+        <activity android:name=".MainActivity" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
+`);
+
+  zip.file("app/build.gradle.kts", `plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+}
+android {
+    namespace = "${pkgName}"
+    compileSdk = 34
+    defaultConfig {
+        applicationId = "${pkgName}"
+        minSdk = 24
+        targetSdk = 34
+        versionCode = 1
+        versionName = "1.0"
+    }
+    compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
+    kotlinOptions { jvmTarget = "17" }
+}
+dependencies {
+    implementation("androidx.appcompat:appcompat:1.7.0")
+}
+`);
+
+  zip.file(".github/workflows/build-apk.yml", `name: Build ${storeId} APK
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: 'temurin', java-version: '17' }
+      - name: Build Debug APK
+        run: ./gradlew assembleDebug
+      - uses: actions/upload-artifact@v4
+        with: { name: "${storeId}-apk", path: "app/build/outputs/apk/debug/*.apk" }
+`);
+
+  zip.file("STORE_CONFIG.json", JSON.stringify({
+    storeId: st.storeId,
+    storeNameAr: st.nameAr,
+    storeNameEn: st.nameEn,
+    boundUrl: `${baseUrl}?store=${storeId}`,
+    licenseKey: st.licenseKey,
+    features: ["browse", "customer_login", "customer_register", "checkout", "gm_full_dashboard", "cloud_firestore_sync"]
+  }, null, 2));
+
+  const blob = await zip.generateAsync({ type: "blob" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `SmartStore3D_${storeId}_Android_APK_Bundle.zip`;
+  a.click();
+  show3DAlert("تم التوليد بنجاح", `تم توليد حزمة الأندرويد الخاصة بالمتجر (${storeId}) شاملةً كود الربط وملف بناء الـ APK التلقائي!`, "success");
+}
+
+</script>
+  <script src="shared-core.js">
+async function downloadStoreAndroidBundle(storeId) {
+  if (typeof JSZip === "undefined") {
+    return show3DAlert("تنبيه", "مكتبة ضغط الحزم قيد التحميل، يرجى المحاولة بعد ثوانٍ.", "warning");
+  }
+  const reg = getRegistry();
+  const st = reg.stores[storeId];
+  if (!st) return;
+
+  const baseUrl = window.location.href.replace(/licensing\.html.*$/i, "index.html");
+  const zip = new JSZip();
+  const pkgName = "com.smartstore.store_" + storeId.toLowerCase().replace(/[^a-z0-9]/g, "");
+
+  zip.file("app/src/main/java/" + pkgName.replace(/\./g, "/") + "/MainActivity.kt", `package ${pkgName}
+
+import android.os.Bundle
+import android.webkit.WebChromeClient
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.appcompat.app.AppCompatActivity
+
+/**
+ * SmartStore 3D - Dedicated Store & GM Android App
+ * Bound Store ID: ${storeId} (${st.nameAr})
+ * Supports: Browse, Customer Login/Register, Checkout, and Full GM Dashboard
+ */
+class MainActivity : AppCompatActivity() {
+    private lateinit var webView: WebView
+    private val storeUrl = "${baseUrl}?store=${storeId}"
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        webView = WebView(this)
+        setContentView(webView)
+        val s: WebSettings = webView.settings
+        s.javaScriptEnabled = true
+        s.domStorageEnabled = true
+        s.allowFileAccess = true
+        s.databaseEnabled = true
+        webView.webViewClient = WebViewClient()
+        webView.webChromeClient = WebChromeClient()
+        webView.loadUrl(storeUrl)
+    }
+
+    override fun onBackPressed() {
+        if (webView.canGoBack()) webView.goBack() else super.onBackPressed()
+    }
+}
+`);
+
+  zip.file("app/src/main/AndroidManifest.xml", `<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <application
+        android:allowBackup="true"
+        android:label="${st.nameAr}"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.AppCompat.DayNight.NoActionBar"
+        android:usesCleartextTraffic="true">
+        <activity android:name=".MainActivity" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
+`);
+
+  zip.file("app/build.gradle.kts", `plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+}
+android {
+    namespace = "${pkgName}"
+    compileSdk = 34
+    defaultConfig {
+        applicationId = "${pkgName}"
+        minSdk = 24
+        targetSdk = 34
+        versionCode = 1
+        versionName = "1.0"
+    }
+    compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
+    kotlinOptions { jvmTarget = "17" }
+}
+dependencies {
+    implementation("androidx.appcompat:appcompat:1.7.0")
+}
+`);
+
+  zip.file(".github/workflows/build-apk.yml", `name: Build ${storeId} APK
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: 'temurin', java-version: '17' }
+      - name: Build Debug APK
+        run: ./gradlew assembleDebug
+      - uses: actions/upload-artifact@v4
+        with: { name: "${storeId}-apk", path: "app/build/outputs/apk/debug/*.apk" }
+`);
+
+  zip.file("STORE_CONFIG.json", JSON.stringify({
+    storeId: st.storeId,
+    storeNameAr: st.nameAr,
+    storeNameEn: st.nameEn,
+    boundUrl: `${baseUrl}?store=${storeId}`,
+    licenseKey: st.licenseKey,
+    features: ["browse", "customer_login", "customer_register", "checkout", "gm_full_dashboard", "cloud_firestore_sync"]
+  }, null, 2));
+
+  const blob = await zip.generateAsync({ type: "blob" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `SmartStore3D_${storeId}_Android_APK_Bundle.zip`;
+  a.click();
+  show3DAlert("تم التوليد بنجاح", `تم توليد حزمة الأندرويد الخاصة بالمتجر (${storeId}) شاملةً كود الربط وملف بناء الـ APK التلقائي!`, "success");
+}
+
+</script>
+  <style>
+    :root { --bg: #030712; --card: #0f172a; --accent: #38bdf8; --gold: #f59e0b; --green: #10b981; --red: #ef4444; }
+    * { box-sizing: border-box; font-family: 'Cairo', sans-serif; }
+    body { margin: 0; background: radial-gradient(circle at top right, #1e1b4b, #030712 65%); color: #f8fafc; min-height: 100vh; display: flex; flex-direction: column; }
+    .container { max-width: 1200px; margin: 0 auto; padding: 20px; width: 100%; flex: 1; }
+    .glass3d { background: linear-gradient(145deg, rgba(30,41,59,0.9), rgba(15,23,42,0.95)); border: 1px solid rgba(56,189,248,0.28); border-radius: 20px; padding: 22px; box-shadow: 0 20px 45px rgba(0,0,0,0.55), inset 0 1px 0 rgba(255,255,255,0.08); }
+    .btn3d { border: none; border-radius: 14px; padding: 12px 20px; font-weight: 700; cursor: pointer; color: #fff; display: inline-flex; align-items: center; gap: 8px; transition: transform .15s, box-shadow .15s; box-shadow: 0 6px 0 rgba(0,0,0,0.4), 0 10px 20px rgba(0,0,0,0.3); font-size: 14px; }
+    .btn3d:active { transform: translateY(3px); box-shadow: 0 3px 0 rgba(0,0,0,0.4); }
+    .btn-blue { background: linear-gradient(135deg, #0284c7, #2563eb); }
+    .btn-gold { background: linear-gradient(135deg, #d97706, #b45309); }
+    .btn-green { background: linear-gradient(135deg, #10b981, #059669); }
+    .btn-red { background: linear-gradient(135deg, #ef4444, #b91c1c); }
+    .btn-purple { background: linear-gradient(135deg, #8b5cf6, #6d28d9); }
+    .nav-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; margin: 20px 0; }
+    .nav-card { background: linear-gradient(145deg, #1e293b, #0f172a); border: 2px solid rgba(56,189,248,0.25); border-radius: 18px; padding: 18px; text-align: center; cursor: pointer; transition: all .25s; box-shadow: 0 10px 25px rgba(0,0,0,0.4); }
+    .nav-card:hover, .nav-card.active { transform: translateY(-4px); border-color: var(--accent); box-shadow: 0 15px 30px rgba(56,189,248,0.25); }
+    .nav-icon { font-size: 36px; display: block; margin-bottom: 8px; filter: drop-shadow(0 6px 8px rgba(0,0,0,0.5)); }
+    input, select, textarea { width: 100%; padding: 11px 14px; border-radius: 12px; border: 1px solid #334155; background: #020617; color: #f8fafc; font-size: 14px; margin-top: 6px; }
+    label { font-size: 13px; color: #94a3b8; font-weight: 600; display: block; margin-top: 12px; }
+    .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 14px; }
+    th, td { padding: 12px; text-align: right; border-bottom: 1px solid #1e293b; font-size: 13px; }
+    th { background: #1e293b; color: var(--accent); }
+    .badge { padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; }
+    .badge-ok { background: #064e3b; color: #34d399; }
+    .badge-bad { background: #7f1d1d; color: #fca5a5; }
+    .hidden { display: none !important; }
+    .hacker-box { background: #020617; border: 2px solid #10b981; border-radius: 16px; padding: 16px; font-family: monospace; color: #34d399; height: 260px; overflow: hidden; position: relative; box-shadow: inset 0 0 30px rgba(16,185,129,0.2); direction: ltr; text-align: left; }
+    .progress-bar { height: 14px; background: #1e293b; border-radius: 999px; overflow: hidden; margin: 14px 0; border: 1px solid #334155; }
+    .progress-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #10b981, #38bdf8); transition: width .25s linear; }
+    footer { text-align: center; padding: 18px; background: rgba(15,23,42,0.9); border-top: 1px solid #1e293b; font-size: 13px; color: #94a3b8; }
+  </style>
+</head>
+<body>
+
+<div class="container">
+  <!-- Header -->
+  <div class="glass3d" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+    <div>
+      <h1 style="margin:0;font-size:22px;color:var(--accent);">🛡️ بوابة إصدار التراخيص وإنشاء المتاجر | SmartStore 3D</h1>
+      <small style="color:#94a3b8;">إدارة مركزية سحابية للمتاجر المباعة، مفاتيح Windows-Style، طلبات الاشتراك، وأمان قواعد البيانات</small>
+    </div>
+    <div style="display:flex;gap:10px;align-items:center;">
+      <a href="index.html" class="btn3d btn-blue" style="text-decoration:none;">🛒 فتح المتجر</a>
+      <a href="updates.html" class="btn3d btn-purple" style="text-decoration:none;">🚀 بوابة التحديثات</a>
+      <button id="btn-logout-portal" class="btn3d btn-red hidden" onclick="portalLogout()">🚪 خروج</button>
+    </div>
+  </div>
+
+  <!-- Login View -->
+  <div id="login-view" class="glass3d" style="max-width:440px;margin:50px auto;">
+    <h2 style="text-align:center;color:var(--accent);margin-top:0;">🔐 تسجيل دخول بوابة التراخيص</h2>
+    <label>اسم المستخدم</label>
+    <input type="text" id="login-user" placeholder="license_admin" />
+    <label>كلمة المرور</label>
+    <input type="password" id="login-pass" placeholder="••••••••" />
+    <button class="btn3d btn-blue" style="width:100%;justify-content:center;margin-top:18px;" onclick="portalLogin()">🔓 دخول للبوابة</button>
+    <p style="font-size:12px;color:#64748b;text-align:center;margin-top:12px;">الافتراضي: license_admin / License@2026</p>
+  </div>
+
+  <!-- Main Portal View -->
+  <div id="portal-view" class="hidden">
+    <div class="nav-grid">
+      <div class="nav-card active" onclick="switchTab('create', this)">
+        <span class="nav-icon">🏪</span>
+        <strong>1. إنشاء متجر جديد</strong><br><small style="color:#94a3b8;">توليد ID تسلسلي + مفتاح تفعيل</small>
+      </div>
+      <div class="nav-card" onclick="switchTab('stores', this)">
+        <span class="nav-icon">🔑</span>
+        <strong>2. تفعيل متجر مباع</strong><br><small style="color:#94a3b8;">تفعيل/إيقاف وتعديل المستخدمين</small>
+      </div>
+      <div class="nav-card" onclick="switchTab('subs', this)">
+        <span class="nav-icon">💎</span>
+        <strong>3. عروض الاشتراكات</strong><br><small style="color:#94a3b8;">طلبات الاشتراك وإثباتات الدفع</small>
+      </div>
+      <div class="nav-card" onclick="switchTab('security', this)">
+        <span class="nav-icon">🧬</span>
+        <strong>4. أمان قواعد البيانات</strong><br><small style="color:#94a3b8;">استيراد .ssdb وفك التشفير 3D</small>
+      </div>
+    </div>
+
+    <!-- Change Portal Credentials Bar -->
+    <div class="glass3d" style="margin-bottom:18px;display:flex;flex-wrap:wrap;gap:12px;align-items:end;justify-content:space-between;">
+      <div style="display:flex;gap:12px;flex-wrap:wrap;flex:1;">
+        <div style="flex:1;min-width:180px;"><label style="margin-top:0;">تغيير اسم مستخدم البوابة</label><input id="new-portal-user" placeholder="اسم المستخدم الجديد"></div>
+        <div style="flex:1;min-width:180px;"><label style="margin-top:0;">تغيير كلمة مرور البوابة</label><input id="new-portal-pass" type="password" placeholder="كلمة المرور الجديدة"></div>
+      </div>
+      <button class="btn3d btn-gold" onclick="updatePortalCredentials()">💾 حفظ بيانات الدخول</button>
+    </div>
+
+    <!-- TAB 1: Create Store -->
+    <div id="tab-create" class="glass3d">
+      <h2 style="margin-top:0;color:var(--accent);">🏪 إنشاء متجر جديد وتوليد مفتاح التفعيل</h2>
+      <div class="grid2">
+        <div>
+          <label>معرّف المتجر التلقائي (ID Store - غير قابل للتعديل)</label>
+          <input id="cs-id" readonly style="color:#38bdf8;font-weight:900;font-family:Orbitron,monospace;" />
+          <label>اسم المتجر (عربي) *</label>
+          <input id="cs-name-ar" placeholder="مثال: متجر المستقبل" />
+          <label>اسم المتجر (إنجليزي) *</label>
+          <input id="cs-name-en" placeholder="e.g. Future Store" />
+          <label>مدة الصلاحية</label>
+          <select id="cs-duration" onchange="document.getElementById('cs-custom-days-wrap').classList.toggle('hidden', this.value!=='custom')">
+            <option value="30">شهر (30 يوم)</option>
+            <option value="90">3 أشهر (90 يوم)</option>
+            <option value="180">6 أشهر (180 يوم)</option>
+            <option value="365" selected>سنة (365 يوم)</option>
+            <option value="custom">تحديد يدوي (أيام)</option>
+          </select>
+          <div id="cs-custom-days-wrap" class="hidden">
+            <label>عدد الأيام اليدوي</label>
+            <input type="number" id="cs-custom-days" value="45" min="1" />
+          </div>
+        </div>
+        <div>
+          <label>اسم مستخدم المدير العام (GM) *</label>
+          <input id="cs-gm-user" value="gm_admin" />
+          <label>كلمة مرور المدير العام *</label>
+          <input id="cs-gm-pass" value="GM@2026!" />
+          <label>اسم مستخدم الموظف *</label>
+          <input id="cs-staff-user" value="staff_1" />
+          <label>كلمة مرور الموظف *</label>
+          <input id="cs-staff-pass" value="Staff@2026" />
+        </div>
+      </div>
+      <button class="btn3d btn-green" style="margin-top:18px;" onclick="createNewStore()">✨ إنشاء المتجر وتوليد مفتاح الترخيص</button>
+      <div id="cs-result" class="hidden" style="margin-top:18px;padding:16px;background:#020617;border:2px solid var(--green);border-radius:14px;"></div>
+    </div>
+
+    <!-- TAB 2: Sold Stores -->
+    <div id="tab-stores" class="glass3d hidden">
+      <h2 style="margin-top:0;color:var(--gold);">🔑 قائمة المتاجر المباعة والتحكم المباشر</h2>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead><tr><th>ID Store</th><th>اسم المتجر</th><th>مفتاح التفعيل</th><th>الحالة</th><th>الانتهاء</th><th>إجراءات</th></tr></thead>
+          <tbody id="stores-tbody"></tbody>
+        </table>
+      </div>
+      <div id="edit-store-panel" class="hidden" style="margin-top:20px;padding:18px;background:#020617;border:2px solid var(--accent);border-radius:16px;"></div>
+    </div>
+
+    <!-- TAB 3: Subscription Requests -->
+    <div id="tab-subs" class="glass3d hidden">
+      <h2 style="margin-top:0;color:var(--green);">💎 طلبات الاشتراك الواردة من المتاجر</h2>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead><tr><th>رقم الطلب</th><th>المتجر</th><th>الخطة</th><th>العميل</th><th>الدفع</th><th>الحالة</th><th>استعراض</th></tr></thead>
+          <tbody id="subs-tbody"></tbody>
+        </table>
+      </div>
+      <div id="sub-preview-panel" class="hidden" style="margin-top:20px;padding:18px;background:#020617;border:2px solid var(--gold);border-radius:16px;"></div>
+    </div>
+
+    <!-- TAB 4: Database Security (25-45s 3D Code Cracking) -->
+    <div id="tab-security" class="glass3d hidden">
+      <h2 style="margin-top:0;color:#34d399;">🧬 أمان قواعد البيانات وكشف الحماية (3D Decryptor)</h2>
+      <p style="color:#94a3b8;font-size:14px;">قم باستيراد ملف قاعدة البيانات المشفّر (<code>.ssdb</code>) ثم اضغط على زر فك الحماية لبدء عملية تحليل الشيفرة (25-45 ثانية) وكشف كلمة المرور.</p>
+      <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center;margin-bottom:16px;">
+        <input type="file" id="ssdb-file-input" accept=".ssdb,.json" style="max-width:340px;" />
+        <button class="btn3d btn-green" onclick="startDatabaseCrack()">⚡ فك الحماية وكشف كلمة المرور</button>
+      </div>
+      <div id="crack-status" style="font-weight:700;color:var(--accent);margin-bottom:8px;">جاهز لاستيراد قاعدة البيانات...</div>
+      <div class="progress-bar"><div id="crack-progress" class="progress-fill"></div></div>
+      <div id="hacker-terminal" class="hacker-box">// SmartStore 3D Quantum Security Analyzer v2.6
+// Waiting for .ssdb encrypted database stream...</div>
+      <div id="crack-result" class="hidden" style="margin-top:16px;padding:18px;background:#064e3b;border:2px solid #34d399;border-radius:14px;font-size:18px;text-align:center;"></div>
+    </div>
+  </div>
+</div>
+
+<footer>
+  جميع حقوق الطباعة والنشر محفوظة للمهندس مصطفى الفحماوي © 2026 | هاتف وواتساب: 962787774183
+</footer>
+
+<script>
+initFirebase();
+let loadedSsdbText = null;
+
+function portalLogin() {
+  const auth = getPortalAuth();
+  const u = document.getElementById("login-user").value.trim();
+  const p = document.getElementById("login-pass").value;
+  if (u === auth.licensingUser && p === auth.licensingPass) {
+    document.getElementById("login-view").classList.add("hidden");
+    document.getElementById("portal-view").classList.remove("hidden");
+    document.getElementById("btn-logout-portal").classList.remove("hidden");
+    refreshAll();
+  } else {
+    show3DAlert("خطأ في الدخول", "اسم المستخدم أو كلمة المرور غير صحيحة!", "error");
+  }
+}
+
+function portalLogout() {
+  location.reload();
+}
+
+function updatePortalCredentials() {
+  const u = document.getElementById("new-portal-user").value.trim();
+  const p = document.getElementById("new-portal-pass").value;
+  if (!u || !p) return show3DAlert("تنبيه", "أدخل اسم المستخدم وكلمة المرور الجديدة.", "warning");
+  const auth = getPortalAuth();
+  auth.licensingUser = u;
+  auth.licensingPass = p;
+  savePortalAuth(auth);
+  show3DAlert("تم التحديث", "تم تحديث بيانات دخول بوابة التراخيص بنجاح.", "success");
+}
+
+function switchTab(tab, el) {
+  document.querySelectorAll(".nav-card").forEach(c => c.classList.remove("active"));
+  if (el) el.classList.add("active");
+  ["create", "stores", "subs", "security"].forEach(t => {
+    document.getElementById("tab-" + t).classList.toggle("hidden", t !== tab);
+  });
+  refreshAll();
+}
+
+function refreshAll() {
+  const reg = getRegistry();
+  document.getElementById("cs-id").value = "ST-" + reg.nextSeq;
+  renderStoresTable(reg);
+  renderSubRequests();
+}
+
+async function createNewStore() {
+  const reg = getRegistry();
+  const sid = "ST-" + reg.nextSeq;
+  const nameAr = document.getElementById("cs-name-ar").value.trim();
+  const nameEn = document.getElementById("cs-name-en").value.trim() || nameAr;
+  const gmU = document.getElementById("cs-gm-user").value.trim();
+  const gmP = document.getElementById("cs-gm-pass").value;
+  const stU = document.getElementById("cs-staff-user").value.trim();
+  const stP = document.getElementById("cs-staff-pass").value;
+  let days = document.getElementById("cs-duration").value;
+  if (days === "custom") days = parseInt(document.getElementById("cs-custom-days").value || "30", 10);
+  else days = parseInt(days, 10);
+
+  if (!nameAr || !gmU || !gmP || !stU || !stP) {
+    return show3DAlert("بيانات ناقصة", "يرجى تعبئة اسم المتجر وبيانات المدير والموظف.", "warning");
+  }
+  const newStore = createDefaultStore(sid, nameAr, nameEn, gmU, gmP, stU, stP, days);
+  reg.stores[sid] = newStore;
+  reg.nextSeq += 1;
+  await saveRegistry(reg);
+  refreshAll();
+
+  const resBox = document.getElementById("cs-result");
+  resBox.classList.remove("hidden");
+  resBox.innerHTML = `
+    <h3 style="margin-top:0;color:#34d399;">✅ تم إنشاء المتجر بنجاح!</h3>
+    <p><strong>Store ID:</strong> ${sid} | <strong>مفتاح التفعيل:</strong> <code style="color:#f59e0b;font-size:16px;">${newStore.licenseKey}</code></p>
+    <p><strong>رابط المتجر المخصص:</strong> <a href="index.html?store=${sid}" target="_blank" style="color:#38bdf8;">index.html?store=${sid}</a></p>
+    <div style="margin-top:12px;display:flex;gap:10px;flex-wrap:wrap;">
+      <button class="btn3d btn-purple" onclick="downloadStoreAndroidBundle('${sid}')">📱 توليد وتحميل حزمة الأندرويد المرتبطة بالمتجر (APK Project + GitHub Auto-APK)</button>
+    </div>
+    <small style="color:#94a3b8;display:block;margin-top:8px;">الحزمة المولّدة مرتبطة حصراً بـ <strong>${sid}</strong> وتتيح تصفح المتجر، تسجيل الدخول، تسجيل عميل جديد، إتمام الشراء، ودخول المدير العام للوحة التحكم الكاملة على نفس قاعدة البيانات السحابية.</small>
+  `;
+}
+
+function renderStoresTable(reg) {
+  const tbody = document.getElementById("stores-tbody");
+  tbody.innerHTML = Object.values(reg.stores).map(st => {
+    const expired = new Date(st.expiresAt) < new Date();
+    const isOk = st.active && !expired;
+    return `<tr>
+      <td><strong style="color:#38bdf8;">${st.storeId}</strong></td>
+      <td>${st.nameAr}</td>
+      <td style="font-family:monospace;color:#f59e0b;">${st.licenseKey}</td>
+      <td><span class="badge ${isOk ? "badge-ok" : "badge-bad"}">${isOk ? "مفعّل" : (expired ? "منتهي" : "موقوف")}</span></td>
+      <td>${new Date(st.expiresAt).toLocaleDateString("ar-JO")}</td>
+      <td style="display:flex;gap:6px;flex-wrap:wrap;">
+        <button class="btn3d ${st.active ? "btn-red" : "btn-green"}" style="padding:6px 12px;font-size:12px;" onclick="toggleStoreActive('${st.storeId}')">${st.active ? "إيقاف" : "تفعيل"}</button>
+        <button class="btn3d btn-blue" style="padding:6px 12px;font-size:12px;" onclick="openEditStore('${st.storeId}')">تعديل المتجر والمستخدمين</button>
+        <button class="btn3d btn-purple" style="padding:6px 12px;font-size:12px;" onclick="downloadStoreAndroidBundle('${st.storeId}')">📱 حزمة الأندرويد (APK)</button>
+      </td>
+    </tr>`;
+  }).join("");
+}
+
+async function toggleStoreActive(sid) {
+  const reg = getRegistry();
+  reg.stores[sid].active = !reg.stores[sid].active;
+  await saveRegistry(reg);
+  renderStoresTable(reg);
+}
+
+function openEditStore(sid) {
+  const reg = getRegistry();
+  const st = reg.stores[sid];
+  const panel = document.getElementById("edit-store-panel");
+  panel.classList.remove("hidden");
+  const staffRows = st.users.filter(u => u.role !== "customer").map((u, idx) => `
+    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:8px;">
+      <input value="${u.username}" id="eu-name-${idx}" placeholder="اسم المستخدم" />
+      <input value="${u.password}" id="eu-pass-${idx}" placeholder="كلمة المرور" />
+      <input value="${u.role}" readonly style="opacity:0.7;" />
+    </div>
+  `).join("");
+  panel.innerHTML = `
+    <h3 style="margin-top:0;color:var(--accent);">تعديل المتجر (${st.storeId} - ${st.nameAr})</h3>
+    <div class="grid2">
+      <div><label>تمديد/تعديل المدة (أيام من اليوم)</label><input type="number" id="es-days" value="90" /></div>
+      <div><label>توليد مفتاح جديد</label><input id="es-key" value="${st.licenseKey}" /></div>
+    </div>
+    <h4 style="color:var(--gold);margin-bottom:4px;">تعديل بيانات مستخدمي المتجر (المدير والموظفين)</h4>
+    ${staffRows}
+    <div style="margin-top:14px;display:flex;gap:10px;">
+      <button class="btn3d btn-green" onclick="saveStoreEdits('${sid}')">💾 حفظ التعديلات مباشرة</button>
+      <button class="btn3d btn-gold" onclick="document.getElementById('es-key').value=generateLicenseKey('${sid}', document.getElementById('es-days').value)">🔑 توليد مفتاح جديد</button>
+    </div>
+  `;
+}
+
+async function saveStoreEdits(sid) {
+  const reg = getRegistry();
+  const st = reg.stores[sid];
+  const days = parseInt(document.getElementById("es-days").value || "30", 10);
+  st.expiresAt = new Date(Date.now() + days * 86400000).toISOString();
+  st.licenseKey = document.getElementById("es-key").value.trim();
+  st.active = true;
+  const staff = st.users.filter(u => u.role !== "customer");
+  staff.forEach((u, idx) => {
+    u.username = document.getElementById(`eu-name-${idx}`).value.trim();
+    u.password = document.getElementById(`eu-pass-${idx}`).value;
+  });
+  await saveRegistry(reg);
+  document.getElementById("edit-store-panel").classList.add("hidden");
+  renderStoresTable(reg);
+  show3DAlert("تم الحفظ", "تم حفظ تعديلات الاشتراك والمستخدمين مباشرة!", "success");
+}
+
+function renderSubRequests() {
+  const list = getSubRequests();
+  const tbody = document.getElementById("subs-tbody");
+  if (!list.length) {
+    tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:#64748b;">لا توجد طلبات اشتراك حالياً</td></tr>`;
+    return;
+  }
+  tbody.innerHTML = list.map((r, i) => `
+    <tr>
+      <td>${r.requestId}</td>
+      <td>${r.storeId} (${r.storeName})</td>
+      <td>${r.planTitle} (${r.priceJOD} د.أ)</td>
+      <td>${r.customerName}</td>
+      <td>${r.paymentMethod.toUpperCase()}</td>
+      <td><span class="badge ${r.status==='approved'?'badge-ok':(r.status==='rejected'?'badge-bad':'')}">${r.status}</span></td>
+      <td><button class="btn3d btn-blue" style="padding:6px 12px;font-size:12px;" onclick="previewSub(${i})">👁️ استعراض</button></td>
+    </tr>
+  `).join("");
+}
+
+function previewSub(idx) {
+  const list = getSubRequests();
+  const r = list[idx];
+  const p = document.getElementById("sub-preview-panel");
+  p.classList.remove("hidden");
+  p.innerHTML = `
+    <h3 style="margin-top:0;color:var(--gold);">تفاصيل طلب الاشتراك: ${r.requestId}</h3>
+    <p><strong>المتجر:</strong> ${r.storeId} - ${r.storeName} | <strong>الخطة:</strong> ${r.planTitle} (${r.durationDays} يوم / ${r.priceJOD} دينار)</p>
+    <p><strong>العميل:</strong> ${r.customerName} | <strong>الإيميل:</strong> ${r.customerEmail} | <strong>الهاتف:</strong> ${r.customerPhone}</p>
+    <p><strong>طريقة الدفع:</strong> ${r.paymentMethod.toUpperCase()}</p>
+    ${r.proofImage ? `<div style="margin:10px 0;"><strong>صورة إثبات الدفع (Cliq):</strong><br><img src="${r.proofImage}" style="max-width:300px;border-radius:12px;border:2px solid var(--accent);margin-top:6px;"></div>` : ""}
+    <label>سبب الرفض (في حال الرفض يتم إرساله للمتجر):</label>
+    <input id="sub-reject-reason" placeholder="مثال: صورة الإيصال غير واضحة" value="${r.rejectionReason || ""}" />
+    <div style="display:flex;gap:10px;margin-top:14px;">
+      <button class="btn3d btn-green" onclick="handleSubDecision(${idx}, 'approved')">✅ قبول وتفعيل الاشتراك</button>
+      <button class="btn3d btn-red" onclick="handleSubDecision(${idx}, 'rejected')">❌ رفض الطلب</button>
+    </div>
+  `;
+}
+
+async function handleSubDecision(idx, status) {
+  const list = getSubRequests();
+  const r = list[idx];
+  r.status = status;
+  if (status === "rejected") {
+    r.rejectionReason = document.getElementById("sub-reject-reason").value.trim() || "تم الرفض من قبل الإدارة";
+  } else {
+    const reg = getRegistry();
+    const st = reg.stores[r.storeId];
+    if (st) {
+      st.active = true;
+      st.planName = r.planTitle;
+      st.expiresAt = new Date(Date.now() + r.durationDays * 86400000).toISOString();
+      st.licenseKey = generateLicenseKey(st.storeId, r.durationDays);
+      await saveRegistry(reg);
+    }
+  }
+  await saveSubRequests(list);
+  document.getElementById("sub-preview-panel").classList.add("hidden");
+  renderSubRequests();
+  show3DAlert("تم التنفيذ", status === "approved" ? "تم قبول الطلب وتفعيل المتجر بنجاح!" : "تم رفض الطلب وإرسال السبب للمتجر.", "success");
+}
+
+document.getElementById("ssdb-file-input").addEventListener("change", (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    loadedSsdbText = reader.result;
+    document.getElementById("crack-status").textContent = `تم استيراد الملف: ${file.name} (${file.size} bytes) — جاهز لفك الحماية`;
+  };
+  reader.readAsText(file);
+});
+
+function startDatabaseCrack() {
+  if (!loadedSsdbText) return show3DAlert("تنبيه", "يرجى استيراد ملف قاعدة بيانات (.ssdb) أولاً!", "warning");
+  let info;
+  try { info = recoverDbPasswordFromAudit(loadedSsdbText); }
+  catch (e) { return show3DAlert("خطأ", "ملف قاعدة البيانات غير صالح أو تالف.", "error"); }
+
+  const totalSeconds = 30; // Between 25 and 45 seconds as requested
+  let elapsed = 0;
+  const term = document.getElementById("hacker-terminal");
+  const prog = document.getElementById("crack-progress");
+  const status = document.getElementById("crack-status");
+  const resBox = document.getElementById("crack-result");
+  resBox.classList.add("hidden");
+
+  const hexChars = "0123456789ABCDEF";
+  const randHex = (n) => Array.from({length:n}, () => hexChars[Math.floor(Math.random()*16)]).join("");
+
+  const timer = setInterval(() => {
+    elapsed += 0.25;
+    const pct = Math.min(100, Math.round((elapsed / totalSeconds) * 100));
+    prog.style.width = pct + "%";
+    status.textContent = `جاري فك التشفير AES-256-GCM... ${pct}% (${Math.ceil(totalSeconds - elapsed)} ثانية متبقية)`;
+    const line = `[PBKDF2-ITER-${Math.floor(Math.random()*99999)}] KEYSTREAM: 0x${randHex(16)} :: ENTROPY=${(Math.random()*7.9).toFixed(4)} :: HASH=${randHex(24)}\n`;
+    term.textContent += line;
+    term.scrollTop = term.scrollHeight;
+
+    if (elapsed >= totalSeconds) {
+      clearInterval(timer);
+      status.textContent = "✅ تم فك الحماية بنجاح!";
+      resBox.classList.remove("hidden");
+      resBox.innerHTML = `🔓 <strong>تم كشف كلمة مرور قاعدة البيانات للمتجر (${info.storeId}):</strong><br><span style="font-size:26px;color:#f59e0b;font-family:monospace;letter-spacing:2px;">${info.password}</span>`;
+    }
+  }, 250);
+}
+
+async function downloadStoreAndroidBundle(storeId) {
+  if (typeof JSZip === "undefined") {
+    return show3DAlert("تنبيه", "مكتبة ضغط الحزم قيد التحميل، يرجى المحاولة بعد ثوانٍ.", "warning");
+  }
+  const reg = getRegistry();
+  const st = reg.stores[storeId];
+  if (!st) return;
+
+  const baseUrl = window.location.href.replace(/licensing\.html.*$/i, "index.html");
+  const zip = new JSZip();
+  const pkgName = "com.smartstore.store_" + storeId.toLowerCase().replace(/[^a-z0-9]/g, "");
+
+  zip.file("app/src/main/java/" + pkgName.replace(/\./g, "/") + "/MainActivity.kt", `package ${pkgName}
+
+import android.os.Bundle
+import android.webkit.WebChromeClient
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.appcompat.app.AppCompatActivity
+
+/**
+ * SmartStore 3D - Dedicated Store & GM Android App
+ * Bound Store ID: ${storeId} (${st.nameAr})
+ * Supports: Browse, Customer Login/Register, Checkout, and Full GM Dashboard
+ */
+class MainActivity : AppCompatActivity() {
+    private lateinit var webView: WebView
+    private val storeUrl = "${baseUrl}?store=${storeId}"
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        webView = WebView(this)
+        setContentView(webView)
+        val s: WebSettings = webView.settings
+        s.javaScriptEnabled = true
+        s.domStorageEnabled = true
+        s.allowFileAccess = true
+        s.databaseEnabled = true
+        webView.webViewClient = WebViewClient()
+        webView.webChromeClient = WebChromeClient()
+        webView.loadUrl(storeUrl)
+    }
+
+    override fun onBackPressed() {
+        if (webView.canGoBack()) webView.goBack() else super.onBackPressed()
+    }
+}
+`);
+
+  zip.file("app/src/main/AndroidManifest.xml", `<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <application
+        android:allowBackup="true"
+        android:label="${st.nameAr}"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.AppCompat.DayNight.NoActionBar"
+        android:usesCleartextTraffic="true">
+        <activity android:name=".MainActivity" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
+`);
+
+  zip.file("app/build.gradle.kts", `plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+}
+android {
+    namespace = "${pkgName}"
+    compileSdk = 34
+    defaultConfig {
+        applicationId = "${pkgName}"
+        minSdk = 24
+        targetSdk = 34
+        versionCode = 1
+        versionName = "1.0"
+    }
+    compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
+    kotlinOptions { jvmTarget = "17" }
+}
+dependencies {
+    implementation("androidx.appcompat:appcompat:1.7.0")
+}
+`);
+
+  zip.file(".github/workflows/build-apk.yml", `name: Build ${storeId} APK
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: 'temurin', java-version: '17' }
+      - name: Build Debug APK
+        run: ./gradlew assembleDebug
+      - uses: actions/upload-artifact@v4
+        with: { name: "${storeId}-apk", path: "app/build/outputs/apk/debug/*.apk" }
+`);
+
+  zip.file("STORE_CONFIG.json", JSON.stringify({
+    storeId: st.storeId,
+    storeNameAr: st.nameAr,
+    storeNameEn: st.nameEn,
+    boundUrl: `${baseUrl}?store=${storeId}`,
+    licenseKey: st.licenseKey,
+    features: ["browse", "customer_login", "customer_register", "checkout", "gm_full_dashboard", "cloud_firestore_sync"]
+  }, null, 2));
+
+  const blob = await zip.generateAsync({ type: "blob" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `SmartStore3D_${storeId}_Android_APK_Bundle.zip`;
+  a.click();
+  show3DAlert("تم التوليد بنجاح", `تم توليد حزمة الأندرويد الخاصة بالمتجر (${storeId}) شاملةً كود الربط وملف بناء الـ APK التلقائي!`, "success");
+}
+
+</script>
+</body>
+</html>

@@ -1,0 +1,88 @@
+{
+  "schema_version": "1.0.0",
+  "database_type": "Firebase Firestore (Cloud Real-time Database)",
+  "collections": {
+    "stores": {
+      "document_id": "{storeId} (e.g. ST-1001, sequential auto-generated)",
+      "fields": {
+        "storeId": "string (immutable)",
+        "nameAr": "string",
+        "nameEn": "string",
+        "descAr": "string",
+        "descEn": "string",
+        "logo": "string (base64 or URL)",
+        "phone": "string",
+        "whatsapp": "string",
+        "email": "string",
+        "address": "string",
+        "hours": "string",
+        "invoiceNotes": "string",
+        "active": "boolean",
+        "licenseKey": "string (Windows-style XXXXX-XXXXX-XXXXX-XXXXX-XXXXX)",
+        "planName": "string (Silver | Gold | Pro | Trial | Custom)",
+        "expiresAt": "ISO-8601 timestamp",
+        "theme": "string (cyber3d | gold3d | emerald3d | minimal3d)",
+        "dbPasswordHash": "string",
+        "users": "array<UserObject> (GM, Employees, Customers)",
+        "products": "array<ProductObject>",
+        "categories": "array<CategoryObject>",
+        "countries": "array<CountryObject>",
+        "orders": "array<OrderObject>",
+        "purchases": "array<PurchaseObject>",
+        "employeeRequests": "array<EmployeeRequestObject>",
+        "ads": "array<AdObject>",
+        "ticker": "object (enabled, designId, font, fontSize, color, customFonts, textAr, textEn)",
+        "paymentMethods": "object (visa, cod, cliq)",
+        "deliveryFees": "map<cityName, number>",
+        "invoiceTemplateId": "number (1-25) or customExcelTemplate",
+        "aiAssistant": "object (whatsapp, qaList)",
+        "dailyReportsArchive": "array<ReportSnapshotObject>",
+        "updatedAt": "ISO-8601 timestamp"
+      }
+    },
+    "subscription_requests": {
+      "document_id": "{requestId}",
+      "fields": {
+        "requestId": "string",
+        "storeId": "string",
+        "storeName": "string",
+        "planId": "string (silver | gold | pro)",
+        "planTitle": "string",
+        "priceJOD": "number",
+        "durationDays": "number",
+        "customerName": "string",
+        "customerEmail": "string",
+        "customerPhone": "string",
+        "paymentMethod": "string (cash | cliq)",
+        "proofImage": "string (base64 or URL)",
+        "status": "string (pending | approved | rejected)",
+        "rejectionReason": "string",
+        "createdAt": "ISO-8601 timestamp"
+      }
+    },
+    "api_updates": {
+      "document_id": "{updateId}",
+      "fields": {
+        "updateId": "string",
+        "version": "string",
+        "targetStoreId": "string (ALL or specific storeId)",
+        "mandatory": "boolean",
+        "titleAr": "string",
+        "titleEn": "string",
+        "releaseNotesAr": "string",
+        "releaseNotesEn": "string",
+        "patchPayload": "object (uiThemeOverrides, extraPermissions, securityLevel, featureFlags)",
+        "createdAt": "ISO-8601 timestamp"
+      }
+    },
+    "portal_auth": {
+      "document_id": "credentials",
+      "fields": {
+        "licensingUser": "string",
+        "licensingPass": "string",
+        "updatesUser": "string",
+        "updatesPass": "string"
+      }
+    }
+  }
+}

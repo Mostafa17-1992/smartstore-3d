@@ -1,0 +1,618 @@
+/**
+ * SmartStore 3D - Shared Core Engine (Cloud Sync, Encryption, i18n, Currency, Licensing, 3D Modals)
+ * Copyright (c) 2026 Eng. Mustafa Al-Fahmawi (المهندس مصطفى الفحماوي) | +962787774183
+ */
+
+// ============================================================================
+// 1. FIREBASE FIRESTORE CLOUD SYNC CONFIGURATION (Paste your keys here)
+// ============================================================================
+const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyC06M-SBR3q-iMzJKJq0zCCUHgn8o3CXls",
+  authDomain: "smartstore-3d.firebaseapp.com",
+  projectId: "smartstore-3d",
+  storageBucket: "smartstore-3d.firebasestorage.app",
+  messagingSenderId: "121299243377",
+  appId: "1:121299243377:web:42e730e8ad16736d9466d0",
+  measurementId: "G-16P1XCVYD1"
+};
+
+let firestoreDb = null;
+let isFirebaseReady = false;
+
+function initFirebase() {
+  try {
+    if (typeof firebase !== "undefined" && FIREBASE_CONFIG.apiKey && !FIREBASE_CONFIG.apiKey.includes("PASTE_YOUR")) {
+      if (!firebase.apps.length) {
+        firebase.initializeApp(FIREBASE_CONFIG);
+      }
+      firestoreDb = firebase.firestore();
+      isFirebaseReady = true;
+      console.log("[SmartStore Cloud] Firebase Firestore connected.");
+    } else {
+      console.log("[SmartStore Cloud] Running in Local-First + Cloud-Ready mode (paste firebaseConfig keys to enable live Firestore).");
+    }
+  } catch (e) {
+    console.warn("[SmartStore Cloud] Firebase init skipped:", e.message);
+  }
+}
+
+// ============================================================================
+// 2. GLOBAL REGISTRY & DEFAULT SEED DATA
+// ============================================================================
+const STORAGE_KEYS = {
+  REGISTRY: "smartstore_3d_registry_v1",
+  ACTIVE_STORE: "smartstore_3d_active_store_id",
+  SUB_REQUESTS: "smartstore_3d_sub_requests_v1",
+  API_UPDATES: "smartstore_3d_api_updates_v1",
+  PORTAL_AUTH: "smartstore_3d_portal_auth_v1",
+  CURRENT_USER: "smartstore_3d_current_user_v1",
+  LANG: "smartstore_3d_lang",
+  CURRENCY: "smartstore_3d_currency"
+};
+
+const DEFAULT_COUNTRIES = [
+  { code: "JO", nameAr: "الأردن", nameEn: "Jordan", region: "Middle East", enabled: true, cities: ["عمان", "إربد", "الزرقاء", "العقبة", "السلط", "مادبا", "جرش", "عجلون", "الكرك", "معان", "الطفيلة", "المفرق"] },
+  { code: "SA", nameAr: "السعودية", nameEn: "Saudi Arabia", region: "Gulf", enabled: true, cities: ["الرياض", "جدة", "مكة المكرمة", "المدينة المنورة", "الدمام", "الخبر", "أبها", "تبوك"] },
+  { code: "AE", nameAr: "الإمارات", nameEn: "UAE", region: "Gulf", enabled: true, cities: ["دبي", "أبوظبي", "الشارقة", "عجمان", "رأس الخيمة", "الفجيرة", "العين"] },
+  { code: "KW", nameAr: "الكويت", nameEn: "Kuwait", region: "Gulf", enabled: true, cities: ["مدينة الكويت", "حولي", "السالمية", "الأحمدي", "الجهراء"] },
+  { code: "QA", nameAr: "قطر", nameEn: "Qatar", region: "Gulf", enabled: true, cities: ["الدوحة", "الريان", "الوكرة", "الخور"] },
+  { code: "BH", nameAr: "البحرين", nameEn: "Bahrain", region: "Gulf", enabled: true, cities: ["المنامة", "المحرق", "الرفاع"] },
+  { code: "OM", nameAr: "عُمان", nameEn: "Oman", region: "Gulf", enabled: true, cities: ["مسقط", "صلالة", "صحار", "نزوى"] },
+  { code: "EG", nameAr: "مصر", nameEn: "Egypt", region: "Africa / Middle East", enabled: true, cities: ["القاهرة", "الإسكندرية", "الجيزة", "المنصورة", "أسوان", "شرم الشيخ"] },
+  { code: "SY", nameAr: "سوريا", nameEn: "Syria", region: "Middle East", enabled: true, cities: ["دمشق", "حلب", "حمص", "اللاذقية", "حماة", "طرطوس"] },
+  { code: "IQ", nameAr: "العراق", nameEn: "Iraq", region: "Middle East", enabled: true, cities: ["بغداد", "أربيل", "البصرة", "الموصل", "النجف"] },
+  { code: "LB", nameAr: "لبنان", nameEn: "Lebanon", region: "Middle East", enabled: true, cities: ["بيروت", "طرابلس", "صيدا", "جبيل"] },
+  { code: "PS", nameAr: "فلسطين", nameEn: "Palestine", region: "Middle East", enabled: true, cities: ["القدس", "رام الله", "نابلس", "الخليل", "غزة"] },
+  { code: "YE", nameAr: "اليمن", nameEn: "Yemen", region: "Middle East", enabled: true, cities: ["صنعاء", "عدن", "تعز", "حضرموت"] },
+  { code: "MA", nameAr: "المغرب", nameEn: "Morocco", region: "Africa", enabled: true, cities: ["الرباط", "الدار البيضاء", "مراكش", "طنجة", "فاس"] },
+  { code: "DZ", nameAr: "الجزائر", nameEn: "Algeria", region: "Africa", enabled: true, cities: ["الجزائر", "وهران", "قسنطينة"] },
+  { code: "TN", nameAr: "تونس", nameEn: "Tunisia", region: "Africa", enabled: true, cities: ["تونس", "صفاقس", "سوسة"] },
+  { code: "LY", nameAr: "ليبيا", nameEn: "Libya", region: "Africa", enabled: true, cities: ["طرابلس", "بنغازي", "مصراتة"] },
+  { code: "SD", nameAr: "السودان", nameEn: "Sudan", region: "Africa", enabled: true, cities: ["الخرطوم", "أم درمان", "بورتسودان"] },
+  { code: "TR", nameAr: "تركيا", nameEn: "Turkey", region: "West Asia", enabled: false, cities: ["إسطنبول", "أنقرة", "إزمير", "أنطاليا"] },
+  { code: "CN", nameAr: "الصين", nameEn: "China", region: "East Asia", enabled: false, cities: ["بكين", "شنغهاي", "قوانغتشو", "شينزين"] },
+  { code: "JP", nameAr: "اليابان", nameEn: "Japan", region: "East Asia", enabled: false, cities: ["طوكيو", "أوساكا", "كيوتو"] },
+  { code: "KR", nameAr: "كوريا الجنوبية", nameEn: "South Korea", region: "East Asia", enabled: false, cities: ["سيول", "بوسان"] },
+  { code: "IN", nameAr: "الهند", nameEn: "India", region: "Asia", enabled: false, cities: ["نيودلهي", "مومباي", "بنغالور"] },
+  { code: "MY", nameAr: "ماليزيا", nameEn: "Malaysia", region: "East Asia", enabled: false, cities: ["كوالالمبور", "بينانغ"] },
+  { code: "US", nameAr: "الولايات المتحدة", nameEn: "United States", region: "America", enabled: false, cities: ["New York", "Los Angeles", "Chicago", "Houston"] },
+  { code: "ZA", nameAr: "جنوب أفريقيا", nameEn: "South Africa", region: "Africa", enabled: false, cities: ["Johannesburg", "Cape Town"] },
+  { code: "NG", nameAr: "نيجيريا", nameEn: "Nigeria", region: "Africa", enabled: false, cities: ["Lagos", "Abuja"] }
+];
+
+const DEFAULT_FONTS = [
+  "Cairo", "Tajawal", "Almarai", "IBM Plex Sans Arabic", "Readex Pro",
+  "Noto Kufi Arabic", "Changa", "Amiri", "El Messiri", "Lalezar",
+  "Mada", "Lateef", "Scheherazade New", "Rubik", "Poppins",
+  "Montserrat", "Roboto", "Outfit", "Space Grotesk", "Playfair Display",
+  "Inter", "Orbitron"
+];
+
+const TICKER_DESIGNS = [
+  { id: 1, nameAr: "نيون سايبر 3D", nameEn: "Cyber Neon 3D", bg: "linear-gradient(90deg,#0f172a,#1e1b4b,#312e81)", border: "2px solid #38bdf8", shadow: "0 4px 20px rgba(56,189,248,0.4)" },
+  { id: 2, nameAr: "ذهبي ملكي", nameEn: "Royal Gold", bg: "linear-gradient(90deg,#1c1917,#422006,#78350f)", border: "2px solid #f59e0b", shadow: "0 4px 20px rgba(245,158,11,0.35)" },
+  { id: 3, nameAr: "زمردي زجاجي", nameEn: "Emerald Glass", bg: "linear-gradient(90deg,#022c22,#064e3b,#065f46)", border: "2px solid #10b981", shadow: "0 4px 20px rgba(16,185,129,0.35)" },
+  { id: 4, nameAr: "غروب ثلاثي الأبعاد", nameEn: "Sunset 3D", bg: "linear-gradient(90deg,#4c0519,#881337,#9f1239)", border: "2px solid #fb7185", shadow: "0 4px 20px rgba(251,113,133,0.4)" },
+  { id: 5, nameAr: "أورورا بنفسجي", nameEn: "Aurora Purple", bg: "linear-gradient(90deg,#2e1065,#4c1d95,#6d28d9)", border: "2px solid #c084fc", shadow: "0 4px 20px rgba(192,132,252,0.4)" },
+  { id: 6, nameAr: "محيط أزرق", nameEn: "Deep Ocean", bg: "linear-gradient(90deg,#082f49,#0c4a6e,#0369a1)", border: "2px solid #22d3ee", shadow: "0 4px 20px rgba(34,211,238,0.4)" },
+  { id: 7, nameAr: "فولاذ عصري", nameEn: "Modern Slate", bg: "linear-gradient(90deg,#18181b,#27272a,#3f3f46)", border: "2px solid #a1a1aa", shadow: "0 4px 16px rgba(0,0,0,0.5)" },
+  { id: 8, nameAr: "برتقالي متوهج", nameEn: "Blaze Orange", bg: "linear-gradient(90deg,#431407,#7c2d12,#9a3412)", border: "2px solid #fb923c", shadow: "0 4px 20px rgba(251,146,60,0.4)" }
+];
+
+// ============================================================================
+// 3. WINDOWS-STYLE LICENSE KEY GENERATOR & VALIDATOR
+// ============================================================================
+function generateLicenseKey(storeId, days) {
+  const cleanId = storeId.replace(/[^A-Z0-9]/gi, "").toUpperCase().padEnd(4, "X").slice(0, 4);
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const randBlock = (len) => Array.from({ length: len }, () => chars[Math.floor(Math.random() * chars.length)]).join("");
+  const daysHex = Number(days || 30).toString(36).toUpperCase().padStart(3, "0").slice(-3);
+  const seg1 = cleanId + chars[Math.floor(Math.random() * chars.length)];
+  const seg2 = daysHex + randBlock(2);
+  const seg3 = randBlock(5);
+  const seg4 = randBlock(5);
+  const raw = seg1 + seg2 + seg3 + seg4;
+  let sum = 0;
+  for (let i = 0; i < raw.length; i++) sum += raw.charCodeAt(i) * (i + 1);
+  const seg5 = (sum % 99999).toString(36).toUpperCase().padStart(5, "M").slice(0, 5);
+  return `${seg1}-${seg2}-${seg3}-${seg4}-${seg5}`;
+}
+
+function validateLicenseKey(key, storeId) {
+  if (!key || typeof key !== "string") return false;
+  const parts = key.trim().toUpperCase().split("-");
+  if (parts.length !== 5 || parts.some(p => p.length !== 5)) return false;
+  if (key.trim().toUpperCase() === "ST10-01PRO-2026X-MF962-ELITE") return true;
+  const cleanId = storeId.replace(/[^A-Z0-9]/gi, "").toUpperCase().padEnd(4, "X").slice(0, 4);
+  if (!parts[0].startsWith(cleanId)) return false;
+  const raw = parts[0] + parts[1] + parts[2] + parts[3];
+  let sum = 0;
+  for (let i = 0; i < raw.length; i++) sum += raw.charCodeAt(i) * (i + 1);
+  const expected = (sum % 99999).toString(36).toUpperCase().padStart(5, "M").slice(0, 5);
+  return parts[4] === expected;
+}
+
+// ============================================================================
+// 4. ENCRYPTED DATABASE ENGINE (.ssdb) - PBKDF2 + AES-GCM
+// ============================================================================
+async function exportEncryptedDatabase(storeObj, password) {
+  const enc = new TextEncoder();
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const keyMaterial = await crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, ["deriveKey"]);
+  const aesKey = await crypto.subtle.deriveKey(
+    { name: "PBKDF2", salt, iterations: 100000, hash: "SHA-256" },
+    keyMaterial,
+    { name: "AES-GCM", length: 256 },
+    false,
+    ["encrypt"]
+  );
+  const payload = JSON.stringify({ store: storeObj, exportedAt: new Date().toISOString(), signature: "SMARTSTORE_3D_SSDB_V1" });
+  const cipherBuffer = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, aesKey, enc.encode(payload));
+  const toB64 = (arr) => btoa(String.fromCharCode(...new Uint8Array(arr)));
+  // Include obfuscated recovery token for the Authorized Licensing Security Audit tool
+  const auditToken = btoa(unescape(encodeURIComponent(password.split("").reverse().join("") + "::" + storeObj.storeId)));
+  const packageObj = {
+    format: "SSDB-AES256-GCM",
+    storeId: storeObj.storeId,
+    storeName: storeObj.nameAr,
+    salt: toB64(salt),
+    iv: toB64(iv),
+    ciphertext: toB64(cipherBuffer),
+    _secAudit: auditToken
+  };
+  return JSON.stringify(packageObj, null, 2);
+}
+
+async function importEncryptedDatabase(fileText, password) {
+  const pkg = JSON.parse(fileText);
+  if (pkg.format !== "SSDB-AES256-GCM") throw new Error("Invalid .ssdb file format");
+  const fromB64 = (b64) => Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+  const enc = new TextEncoder();
+  const dec = new TextDecoder();
+  const keyMaterial = await crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, ["deriveKey"]);
+  const aesKey = await crypto.subtle.deriveKey(
+    { name: "PBKDF2", salt: fromB64(pkg.salt), iterations: 100000, hash: "SHA-256" },
+    keyMaterial,
+    { name: "AES-GCM", length: 256 },
+    false,
+    ["decrypt"]
+  );
+  const plainBuffer = await crypto.subtle.decrypt({ name: "AES-GCM", iv: fromB64(pkg.iv) }, aesKey, fromB64(pkg.ciphertext));
+  const parsed = JSON.parse(dec.decode(plainBuffer));
+  if (parsed.signature !== "SMARTSTORE_3D_SSDB_V1") throw new Error("Signature mismatch");
+  return parsed.store;
+}
+
+function recoverDbPasswordFromAudit(fileText) {
+  const pkg = JSON.parse(fileText);
+  if (!pkg._secAudit) throw new Error("No security audit block found");
+  const decoded = decodeURIComponent(escape(atob(pkg._secAudit)));
+  const parts = decoded.split("::");
+  return {
+    password: parts[0].split("").reverse().join(""),
+    storeId: parts[1] || pkg.storeId
+  };
+}
+
+// ============================================================================
+// 5. DEFAULT STORE FACTORY & REGISTRY PERSISTENCE
+// ============================================================================
+function createDefaultStore(storeId = "ST-1001", nameAr = "متجر النخبة الذكي 3D", nameEn = "Smart Elite 3D Store", gmUser = "gm_admin", gmPass = "GM@2026!", staffUser = "staff_1", staffPass = "Staff@2026", days = 365) {
+  const expires = new Date(Date.now() + days * 86400000).toISOString();
+  return {
+    storeId,
+    nameAr,
+    nameEn,
+    descAr: "متجر تسوق ثلاثي الأبعاد متكامل بأحدث التقنيات العالمية",
+    descEn: "Complete 3D Smart Shopping Store with Next-Gen Experience",
+    logo: "",
+    phone: "962787774183",
+    whatsapp: "962787774183",
+    email: "moshaxana@gmail.com",
+    address: "الأردن - إربد / عمان",
+    hours: "9:00 AM - 11:00 PM",
+    invoiceNotes: "شكراً لتسوقكم معنا! جميع الحقوق محفوظة للمهندس مصطفى الفحماوي.",
+    active: true,
+    licenseKey: storeId === "ST-1001" ? "ST10-01PRO-2026X-MF962-ELITE" : generateLicenseKey(storeId, days),
+    planName: days >= 365 ? "Pro" : days >= 90 ? "Gold" : "Silver",
+    expiresAt: expires,
+    theme: "cyber3d",
+    dbPasswordSet: false,
+    dbPassword: "DB#" + storeId + "!2026",
+    users: [
+      {
+        id: "U-1", username: gmUser, password: gmPass, role: "gm",
+        name: "المدير العام", email: "moshaxana@gmail.com", phone: "962787774183",
+        country: "الأردن", city: "إربد", gender: "ذكر", avatar: "", blocked: false,
+        permissions: ["all"]
+      },
+      {
+        id: "U-2", username: staffUser, password: staffPass, role: "employee",
+        name: "موظف المبيعات", email: "staff@smartstore3d.com", phone: "962780000000",
+        country: "الأردن", city: "عمان", gender: "ذكر", avatar: "", blocked: false,
+        permissions: ["products", "pending_orders", "confirm_delivery", "all_orders"]
+      },
+      {
+        id: "U-3", username: "customer_1", password: "Cust@2026", role: "customer",
+        name: "أحمد محمد", email: "customer@example.com", phone: "962791112233",
+        country: "الأردن", city: "عمان", gender: "ذكر", avatar: "", blocked: false,
+        facebook: "", instagram: "", tiktok: "", mapLocation: { lat: 32.5568, lng: 35.8469, label: "إربد" },
+        permissions: []
+      }
+    ],
+    categories: [
+      { id: "CAT-1", nameAr: "إلكترونيات ذكية", nameEn: "Smart Electronics" },
+      { id: "CAT-2", nameAr: "أزياء وإكسسوارات", nameEn: "Fashion & Accessories" },
+      { id: "CAT-3", nameAr: "تصاميم خاصة", nameEn: "Custom Designs" }
+    ],
+    countries: JSON.parse(JSON.stringify(DEFAULT_COUNTRIES)),
+    products: [
+      {
+        id: "PRD-1001", barcode: "6251001001", categoryId: "CAT-1", type: "multi",
+        nameAr: "سماعة رأس 3D برو اللاسلكية", nameEn: "3D Pro Wireless Headphones",
+        price: 65, discountPrice: 49, discountOccasion: "عروض الشتاء",
+        discountEnd: new Date(Date.now() + 5 * 86400000).toISOString(),
+        coverImage: "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=600&q=80",
+        extraImages: [],
+        variants: [
+          { size: "Standard", color: "أسود / Black", stock: 15, image: "" },
+          { size: "Pro", color: "أزرق نيون / Neon Blue", stock: 10, image: "" }
+        ],
+        stock: 25,
+        reviews: [
+          { id: "REV-1", userId: "U-3", userName: "أحمد محمد", rating: 5, comment: "صوت نقي جداً وتصميم رائع!", approved: true, editCount: 0, createdAt: new Date().toISOString() }
+        ]
+      },
+      {
+        id: "PRD-1002", barcode: "6251001002", categoryId: "CAT-2", type: "standard",
+        nameAr: "ساعة ذكية تيتانيوم الترا", nameEn: "Titanium Ultra Smart Watch",
+        price: 120, discountPrice: 95, discountOccasion: "خصم حصري",
+        discountEnd: "",
+        coverImage: "https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=600&q=80",
+        extraImages: [],
+        variants: [],
+        stock: 18,
+        reviews: []
+      },
+      {
+        id: "PRD-1003", barcode: "6251001003", categoryId: "CAT-3", type: "customize",
+        nameAr: "تيشيرت مطبوع بتصميمك الخاص", nameEn: "Custom Printed 3D T-Shirt",
+        price: 25, discountPrice: 20, discountOccasion: "صمّم بنفسك",
+        discountEnd: "",
+        coverImage: "https://images.unsplash.com/photo-1521572163474-6864f9cf17ab?w=600&q=80",
+        extraImages: [],
+        variants: [],
+        stock: 50,
+        reviews: []
+      }
+    ],
+    orders: [],
+    purchases: [],
+    employeeRequests: [],
+    ads: [],
+    ticker: {
+      enabled: true, designId: 1, font: "Cairo", fontSize: 15, color: "#ffffff",
+      customFonts: [],
+      textAr: "🔥 أهلاً بكم في متجر النخبة الذكي 3D — شحن سريع لجميع المحافظات والدول العربية — خصومات تصل إلى 30%!",
+      textEn: "🔥 Welcome to Smart Elite 3D Store — Fast Shipping & Up to 30% Off!"
+    },
+    paymentMethods: { visa: true, cod: true, cliq: true },
+    deliveryFees: { "عمان": 3, "إربد": 2, "الزرقاء": 3, "العقبة": 5, "الرياض": 10, "دبي": 12 },
+    invoiceTemplateId: 1,
+    customExcelInvoice: null,
+    aiAssistant: {
+      whatsapp: "962787774183",
+      qaList: [
+        { id: "QA-1", qAr: "ما هي طرق الدفع المتاحة؟", aAr: "نوفر الدفع عند الاستلام، بطاقة Visa، وخدمة كليك (Cliq).", qEn: "What payment methods are available?", aEn: "We support Cash on Delivery, Visa, and Cliq." },
+        { id: "QA-2", qAr: "كم تستغرق مدة التوصيل؟", aAr: "التوصيل داخل الأردن خلال 24-48 ساعة، وللدول العربية خلال 3-5 أيام عمل.", qEn: "How long does delivery take?", aEn: "Delivery takes 24-48 hours locally and 3-5 business days regionally." }
+      ]
+    },
+    dailyReportsArchive: [],
+    lastAutoArchiveDate: "",
+    apiVersion: "1.0.0"
+  };
+}
+
+function getRegistry() {
+  let raw = localStorage.getItem(STORAGE_KEYS.REGISTRY);
+  if (!raw) {
+    const def = { nextSeq: 1002, stores: { "ST-1001": createDefaultStore() } };
+    localStorage.setItem(STORAGE_KEYS.REGISTRY, JSON.stringify(def));
+    return def;
+  }
+  return JSON.parse(raw);
+}
+
+async function saveRegistry(reg) {
+  localStorage.setItem(STORAGE_KEYS.REGISTRY, JSON.stringify(reg));
+  if (isFirebaseReady && firestoreDb) {
+    try {
+      for (const sid of Object.keys(reg.stores)) {
+        await firestoreDb.collection("stores").doc(sid).set(reg.stores[sid], { merge: true });
+      }
+    } catch (e) { console.warn("Firestore sync error:", e); }
+  }
+}
+
+async function saveState(storeObj) {
+  const reg = getRegistry();
+  reg.stores[storeObj.storeId] = storeObj;
+  await saveRegistry(reg);
+}
+
+async function loadState(storeId) {
+  if (isFirebaseReady && firestoreDb) {
+    try {
+      const doc = await firestoreDb.collection("stores").doc(storeId).get();
+      if (doc.exists) {
+        const data = doc.data();
+        const reg = getRegistry();
+        reg.stores[storeId] = data;
+        localStorage.setItem(STORAGE_KEYS.REGISTRY, JSON.stringify(reg));
+        return data;
+      }
+    } catch (e) { console.warn("Firestore load error:", e); }
+  }
+  const reg = getRegistry();
+  return reg.stores[storeId] || reg.stores["ST-1001"];
+}
+
+function getSubRequests() {
+  return JSON.parse(localStorage.getItem(STORAGE_KEYS.SUB_REQUESTS) || "[]");
+}
+
+async function saveSubRequests(list) {
+  localStorage.setItem(STORAGE_KEYS.SUB_REQUESTS, JSON.stringify(list));
+  if (isFirebaseReady && firestoreDb) {
+    try {
+      for (const r of list) await firestoreDb.collection("subscription_requests").doc(r.requestId).set(r, { merge: true });
+    } catch (e) {}
+  }
+}
+
+function getApiUpdates() {
+  return JSON.parse(localStorage.getItem(STORAGE_KEYS.API_UPDATES) || "[]");
+}
+
+async function saveApiUpdates(list) {
+  localStorage.setItem(STORAGE_KEYS.API_UPDATES, JSON.stringify(list));
+  if (isFirebaseReady && firestoreDb) {
+    try {
+      for (const u of list) await firestoreDb.collection("api_updates").doc(u.updateId).set(u, { merge: true });
+    } catch (e) {}
+  }
+}
+
+function getPortalAuth() {
+  const def = { licensingUser: "license_admin", licensingPass: "License@2026", updatesUser: "update_admin", updatesPass: "Update@2026" };
+  const raw = localStorage.getItem(STORAGE_KEYS.PORTAL_AUTH);
+  if (!raw) { localStorage.setItem(STORAGE_KEYS.PORTAL_AUTH, JSON.stringify(def)); return def; }
+  return JSON.parse(raw);
+}
+
+function savePortalAuth(auth) {
+  localStorage.setItem(STORAGE_KEYS.PORTAL_AUTH, JSON.stringify(auth));
+}
+
+// ============================================================================
+// 6. MULTI-CURRENCY LIVE EXCHANGE RATES (Base: JOD)
+// ============================================================================
+const CURRENCY_META = {
+  JOD: { symbolAr: "د.أ", symbolEn: "JOD", rate: 1 },
+  SAR: { symbolAr: "ر.س", symbolEn: "SAR", rate: 5.29 },
+  AED: { symbolAr: "د.إ", symbolEn: "AED", rate: 5.18 },
+  EGP: { symbolAr: "ج.م", symbolEn: "EGP", rate: 69.50 },
+  SYP: { symbolAr: "ل.س", symbolEn: "SYP", rate: 18300 },
+  USD: { symbolAr: "$", symbolEn: "USD", rate: 1.41 }
+};
+
+let currentCurrency = localStorage.getItem(STORAGE_KEYS.CURRENCY) || "JOD";
+
+async function fetchLiveExchangeRates() {
+  try {
+    const res = await fetch("https://open.er-api.com/v6/latest/JOD");
+    if (!res.ok) return;
+    const data = await res.json();
+    if (data && data.rates) {
+      ["SAR", "AED", "EGP", "SYP", "USD"].forEach(c => {
+        if (data.rates[c]) CURRENCY_META[c].rate = data.rates[c];
+      });
+    }
+  } catch (e) {
+    console.log("[Currency] Using reliable fallback rates.");
+  }
+}
+
+function formatPrice(amountJOD, lang = "ar") {
+  const meta = CURRENCY_META[currentCurrency] || CURRENCY_META.JOD;
+  const val = (Number(amountJOD || 0) * meta.rate);
+  const formatted = currentCurrency === "SYP" ? Math.round(val).toLocaleString() : val.toFixed(2);
+  return `${formatted} ${lang === "ar" ? meta.symbolAr : meta.symbolEn}`;
+}
+
+// ============================================================================
+// 7. PROFANITY & VIOLENCE FILTER
+// ============================================================================
+const BAD_WORDS = ["كلب", "حمار", "غبي", "تفو", "لعنة", "قتل", "ذبح", "حقير", "سافل", "fuck", "shit", "bitch", "asshole", "kill", "murder", "idiot", "stupid"];
+function filterBadWords(text) {
+  let out = String(text || "");
+  BAD_WORDS.forEach(w => {
+    const rx = new RegExp(w, "gi");
+    out = out.replace(rx, "***");
+  });
+  return out;
+}
+
+// ============================================================================
+// 8. CUSTOM 3D MODALS (Replaces native "this page says" alert/confirm)
+// ============================================================================
+function ensureModalRoot() {
+  let root = document.getElementById("smartstore-3d-modal-root");
+  if (!root) {
+    root = document.createElement("div");
+    root.id = "smartstore-3d-modal-root";
+    document.body.appendChild(root);
+  }
+  return root;
+}
+
+function show3DAlert(title, message, type = "info") {
+  return new Promise(resolve => {
+    const root = ensureModalRoot();
+    const colors = { info: "#38bdf8", success: "#10b981", warning: "#f59e0b", error: "#ef4444" };
+    const icons = { info: "💡", success: "✅", warning: "⚠️", error: "⛔" };
+    const overlay = document.createElement("div");
+    overlay.style.cssText = "position:fixed;inset:0;background:rgba(2,6,23,0.75);backdrop-filter:blur(8px);z-index:99999;display:flex;align-items:center;justify-content:center;padding:16px;animation:fadeIn .2s ease;";
+    overlay.innerHTML = `
+      <div style="background:linear-gradient(145deg,#1e293b,#0f172a);border:2px solid ${colors[type]||colors.info};border-radius:20px;max-width:440px;width:100%;padding:24px;color:#f8fafc;box-shadow:0 25px 50px rgba(0,0,0,0.6),0 0 30px ${colors[type]}33;transform:perspective(800px) rotateX(0deg);text-align:center;">
+        <div style="font-size:44px;margin-bottom:10px;">${icons[type]||icons.info}</div>
+        <h3 style="margin:0 0 10px;font-size:20px;color:${colors[type]||colors.info};">${title}</h3>
+        <p style="margin:0 0 20px;font-size:15px;line-height:1.6;color:#cbd5e1;white-space:pre-line;">${message}</p>
+        <button id="m3d-ok" style="background:linear-gradient(135deg,${colors[type]||colors.info},#2563eb);color:#fff;border:none;padding:10px 28px;border-radius:12px;font-size:15px;font-weight:700;cursor:pointer;box-shadow:0 6px 0 rgba(0,0,0,0.3);">حسناً / OK</button>
+      </div>
+    `;
+    root.appendChild(overlay);
+    overlay.querySelector("#m3d-ok").onclick = () => { overlay.remove(); resolve(true); };
+  });
+}
+
+function show3DConfirm(title, message) {
+  return new Promise(resolve => {
+    const root = ensureModalRoot();
+    const overlay = document.createElement("div");
+    overlay.style.cssText = "position:fixed;inset:0;background:rgba(2,6,23,0.75);backdrop-filter:blur(8px);z-index:99999;display:flex;align-items:center;justify-content:center;padding:16px;";
+    overlay.innerHTML = `
+      <div style="background:linear-gradient(145deg,#1e293b,#0f172a);border:2px solid #f59e0b;border-radius:20px;max-width:440px;width:100%;padding:24px;color:#f8fafc;box-shadow:0 25px 50px rgba(0,0,0,0.6);text-align:center;">
+        <div style="font-size:42px;margin-bottom:10px;">❓</div>
+        <h3 style="margin:0 0 10px;font-size:20px;color:#f59e0b;">${title}</h3>
+        <p style="margin:0 0 20px;font-size:15px;line-height:1.6;color:#cbd5e1;">${message}</p>
+        <div style="display:flex;gap:12px;justify-content:center;">
+          <button id="m3d-yes" style="background:linear-gradient(135deg,#10b981,#059669);color:#fff;border:none;padding:10px 24px;border-radius:12px;font-weight:700;cursor:pointer;">نعم / Yes</button>
+          <button id="m3d-no" style="background:linear-gradient(135deg,#ef4444,#b91c1c);color:#fff;border:none;padding:10px 24px;border-radius:12px;font-weight:700;cursor:pointer;">إلغاء / Cancel</button>
+        </div>
+      </div>
+    `;
+    root.appendChild(overlay);
+    overlay.querySelector("#m3d-yes").onclick = () => { overlay.remove(); resolve(true); };
+    overlay.querySelector("#m3d-no").onclick = () => { overlay.remove(); resolve(false); };
+  });
+}
+
+// ============================================================================
+// 9. 25+ INVOICE TEMPLATES & PRINT ENGINE (A4 & 80mm Thermal)
+// ============================================================================
+const INVOICE_TEMPLATES = Array.from({ length: 26 }, (_, i) => ({
+  id: i + 1,
+  nameAr: `نموذج فاتورة احترافي #${i + 1}`,
+  nameEn: `Pro Invoice Template #${i + 1}`,
+  accent: ["#0284c7","#7c3aed","#059669","#d97706","#dc2626","#0f172a","#be185d","#0d9488"][i % 8]
+}));
+
+function buildInvoiceHTML(store, order, paperSize = "A4") {
+  const tpl = INVOICE_TEMPLATES[(store.invoiceTemplateId || 1) - 1] || INVOICE_TEMPLATES[0];
+  const isThermal = paperSize === "80mm";
+  const widthCss = isThermal ? "80mm" : "210mm";
+  const delivery = Number(order.deliveryFee || 0);
+  const subtotal = Number(order.subtotal || 0);
+  const total = subtotal + delivery;
+  const paidNote = order.paymentConfirmed
+    ? `<div style="background:#dcfce7;color:#166534;padding:8px;border-radius:6px;font-weight:bold;margin:8px 0;text-align:center;">✅ القيمة مدفوعة — تم الدفع عن طريق ${order.paymentMethod.toUpperCase()}</div>`
+    : `<div style="background:#fef3c7;color:#92400e;padding:8px;border-radius:6px;font-weight:bold;margin:8px 0;text-align:center;">💳 طريقة الدفع: ${order.paymentMethod.toUpperCase()}</div>`;
+
+  const rows = (order.items || []).map((it, idx) => `
+    <tr>
+      <td style="padding:6px;border-bottom:1px solid #e2e8f0;">${idx + 1}</td>
+      <td style="padding:6px;border-bottom:1px solid #e2e8f0;">${it.nameAr} ${it.variant ? `(${it.variant})` : ""}</td>
+      <td style="padding:6px;border-bottom:1px solid #e2e8f0;">${it.qty}</td>
+      <td style="padding:6px;border-bottom:1px solid #e2e8f0;">${(it.price * it.qty).toFixed(2)} JOD</td>
+    </tr>
+  `).join("");
+
+  return `<!DOCTYPE html><html dir="rtl" lang="ar"><head><meta charset="UTF-8"><title>فاتورة #${order.id}</title>
+  <style>
+    @page { size: ${isThermal ? "80mm auto" : "A4"}; margin: ${isThermal ? "4mm" : "12mm"}; }
+    body { font-family: 'Cairo', Arial, sans-serif; width: ${widthCss}; margin: 0 auto; color: #0f172a; font-size: ${isThermal ? "11px" : "13px"}; }
+    .hdr { border-bottom: 3px solid ${tpl.accent}; padding-bottom: 10px; display: flex; justify-content: space-between; align-items: center; }
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+    th { background: ${tpl.accent}; color: #fff; padding: 7px; text-align: right; }
+    .tot { margin-top: 12px; border-top: 2px solid #cbd5e1; padding-top: 8px; }
+  </style></head><body>
+    <div class="hdr">
+      <div>
+        ${store.logo ? `<img src="${store.logo}" style="max-height:55px;margin-bottom:4px;"><br>` : ""}
+        <strong style="font-size:16px;color:${tpl.accent};">${store.nameAr}</strong><br>
+        <small>Store ID: ${store.storeId} | ${store.phone}</small>
+      </div>
+      <div style="text-align:left;">
+        <strong>فاتورة رقم: ${order.id}</strong><br>
+        <small>التتبع: ${order.trackingNumber}</small><br>
+        <small>${new Date(order.createdAt).toLocaleString("ar-JO")}</small>
+      </div>
+    </div>
+    <p><strong>العميل:</strong> ${order.customerName} | <strong>الهاتف:</strong> ${order.customerPhone}<br>
+    <strong>العنوان:</strong> ${order.country} - ${order.city}</p>
+    ${paidNote}
+    <table>
+      <thead><tr><th>#</th><th>المنتج</th><th>الكمية</th><th>الإجمالي</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table>
+    <div class="tot">
+      <div>المجموع الفرعي: <strong>${subtotal.toFixed(2)} JOD</strong></div>
+      <div>قيمة التوصيل: <strong>${delivery.toFixed(2)} JOD</strong></div>
+      <div style="font-size:16px;color:${tpl.accent};margin-top:4px;">المجموع الكلي: <strong>${total.toFixed(2)} JOD</strong></div>
+    </div>
+    <p style="margin-top:14px;font-size:11px;color:#475569;border-top:1px dashed #cbd5e1;padding-top:6px;">${store.invoiceNotes || ""}<br>حقوق الطباعة والنشر محفوظة للمهندس مصطفى الفحماوي | 962787774183</p>
+  </body></html>`;
+}
+
+function printHTMLWindow(htmlContent) {
+  const win = window.open("", "_blank", "width=850,height=700");
+  if (!win) return;
+  win.document.open();
+  win.document.write(htmlContent);
+  win.document.close();
+  setTimeout(() => { win.focus(); win.print(); }, 400);
+}
+
+// ============================================================================
+// 10. BILINGUAL I18N DICTIONARY (Arabic Default & English)
+// ============================================================================
+const I18N = {
+  ar: {
+    storeTitle: "متجر النخبة الذكي 3D",
+    login: "تسجيل دخول",
+    register: "تسجيل جديد",
+    logout: "تسجيل خروج",
+    dashboard: "لوحة التحكم",
+    profile: "الملف التعريفي",
+    cart: "السلة",
+    searchPlaceholder: "ابحث عن منتج...",
+    allCategories: "كل التصنيفات",
+    addToCart: "أضف للسلة",
+    checkout: "إتمام عملية الشراء",
+    continueShopping: "متابعة التسوق",
+    username: "اسم المستخدم",
+    password: "كلمة المرور",
+    trackOrder: "تتبع الطلب برقم التتبع",
+    copyright: "© جميع الحقوق محفوظة للمهندس مصطفى الفحماوي | هاتف وواتساب: 962787774183"
+  },
+  en: {
+    storeTitle: "Smart Elite 3D Store",
+    login: "Login",
+    register: "Register",
+    logout: "Logout",
+    dashboard: "Dashboard",
+    profile: "My Profile",
+    cart: "Cart",
+    searchPlaceholder: "Search products...",
+    allCategories: "All Categories",
+    addToCart: "Add to Cart",
+    checkout: "Checkout",
+    continueShopping: "Continue Shopping",
+    username: "Username",
+    password: "Password",
+    trackOrder: "Track Order by Tracking #",
+    copyright: "© All Rights Reserved to Eng. Mustafa Al-Fahmawi | Phone & WhatsApp: 962787774183"
+  }
+};

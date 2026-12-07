@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>بوابة إصدار التحديثات و الـ API | SmartStore 3D Updates</title>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&display=swap" rel="stylesheet">
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+  <script src="shared-core.js"></script>
+  <style>
+    * { box-sizing: border-box; font-family: 'Cairo', sans-serif; }
+    body { margin: 0; background: radial-gradient(circle at top left, #312e81, #020617 70%); color: #f8fafc; min-height: 100vh; display: flex; flex-direction: column; }
+    .container { max-width: 1100px; margin: 0 auto; padding: 20px; width: 100%; flex: 1; }
+    .glass3d { background: linear-gradient(145deg, rgba(30,41,59,0.9), rgba(15,23,42,0.95)); border: 1px solid rgba(139,92,246,0.35); border-radius: 20px; padding: 22px; box-shadow: 0 20px 45px rgba(0,0,0,0.55); margin-bottom: 18px; }
+    .btn3d { border: none; border-radius: 14px; padding: 12px 20px; font-weight: 700; cursor: pointer; color: #fff; display: inline-flex; align-items: center; gap: 8px; box-shadow: 0 6px 0 rgba(0,0,0,0.4); font-size: 14px; }
+    .btn-purple { background: linear-gradient(135deg, #8b5cf6, #6d28d9); }
+    .btn-green { background: linear-gradient(135deg, #10b981, #059669); }
+    .btn-blue { background: linear-gradient(135deg, #0284c7, #2563eb); }
+    .btn-red { background: linear-gradient(135deg, #ef4444, #b91c1c); }
+    input, select, textarea { width: 100%; padding: 11px 14px; border-radius: 12px; border: 1px solid #334155; background: #020617; color: #f8fafc; font-size: 14px; margin-top: 6px; }
+    label { font-size: 13px; color: #94a3b8; font-weight: 600; display: block; margin-top: 12px; }
+    .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+    .hidden { display: none !important; }
+    table { width: 100%; border-collapse: collapse; margin-top: 12px; }
+    th, td { padding: 10px; border-bottom: 1px solid #1e293b; text-align: right; font-size: 13px; }
+    th { background: #1e293b; color: #c084fc; }
+    footer { text-align: center; padding: 18px; background: rgba(15,23,42,0.9); border-top: 1px solid #1e293b; font-size: 13px; color: #94a3b8; }
+  </style>
+</head>
+<body>
+
+<div class="container">
+  <div class="glass3d" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+    <div>
+      <h1 style="margin:0;font-size:22px;color:#c084fc;">🚀 بوابة إصدار التحديثات و الـ API | SmartStore 3D Updates</h1>
+      <small style="color:#94a3b8;">إطلاق تحديثات إجبارية أو اختيارية عبر الـ API أو تصدير حزمة (.ssupd) دون المساس ببيانات المتجر</small>
+    </div>
+    <div style="display:flex;gap:10px;">
+      <a href="index.html" class="btn3d btn-blue" style="text-decoration:none;">🛒 المتجر</a>
+      <a href="licensing.html" class="btn3d btn-green" style="text-decoration:none;">🛡️ التراخيص</a>
+      <button id="btn-logout-up" class="btn3d btn-red hidden" onclick="location.reload()">🚪 خروج</button>
+    </div>
+  </div>
+
+  <!-- Login -->
+  <div id="up-login" class="glass3d" style="max-width:440px;margin:50px auto;">
+    <h2 style="text-align:center;color:#c084fc;margin-top:0;">🔐 دخول بوابة التحديثات</h2>
+    <label>اسم المستخدم</label>
+    <input id="up-user" placeholder="update_admin" />
+    <label>كلمة المرور</label>
+    <input id="up-pass" type="password" placeholder="••••••••" />
+    <button class="btn3d btn-purple" style="width:100%;justify-content:center;margin-top:18px;" onclick="doUpdateLogin()">🔓 تسجيل الدخول</button>
+    <p style="font-size:12px;color:#64748b;text-align:center;margin-top:12px;">الافتراضي: update_admin / Update@2026</p>
+  </div>
+
+  <!-- Main Updates Builder -->
+  <div id="up-main" class="hidden">
+    <div class="glass3d">
+      <h2 style="margin-top:0;color:#c084fc;">⚙️ إنشاء وإطلاق تحديث جديد (API & .ssupd Package)</h2>
+      <div class="grid2">
+        <div>
+          <label>رقم الإصدار (Version)</label>
+          <input id="upd-ver" value="1.2.0" />
+          <label>المتجر المستهدف</label>
+          <select id="upd-target"></select>
+          <label>نوع التحديث</label>
+          <select id="upd-type">
+            <option value="mandatory">🔴 تحديث إجباري مباشر (Mandatory API)</option>
+            <option value="optional">🟢 تحديث اختياري (Optional API)</option>
+          </select>
+        </div>
+        <div>
+          <label>عنوان التحديث (عربي)</label>
+          <input id="upd-title-ar" value="تحديث الحماية وتحسين واجهة 3D" />
+          <label>عنوان التحديث (إنجليزي)</label>
+          <input id="upd-title-en" value="Security Patch & 3D UI Enhancement" />
+          <label>تحسين شكل المتجر (Theme Override)</label>
+          <select id="upd-theme">
+            <option value="">-- بدون تغيير التصميم --</option>
+            <option value="cyber3d">Cyber Neon 3D</option>
+            <option value="gold3d">Royal Gold 3D</option>
+            <option value="emerald3d">Emerald Glass 3D</option>
+            <option value="minimal3d">Minimalist 3D</option>
+          </select>
+        </div>
+      </div>
+      <label>أهم الميزات والتحسينات (تظهر للعميل قبل التحديث)</label>
+      <textarea id="upd-notes" rows="3">• رفع مستوى الحماية وتشفير البيانات دون حذف أو تعديل أي بيانات.
+• تحسين سرعة الاستجابة وتفعيل ميزات جديدة في لوحة التحكم.</textarea>
+      <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:18px;">
+        <button class="btn3d btn-purple" onclick="pushApiUpdate()">📡 إطلاق التحديث عبر الـ API مباشرة</button>
+        <button class="btn3d btn-green" onclick="exportSsupdFile()">📦 توليد وتنزيل ملف التحديث (.ssupd) للـ USB / اليدوي</button>
+      </div>
+    </div>
+
+    <div class="glass3d">
+      <h3 style="margin-top:0;color:#38bdf8;">📜 سجل التحديثات الصادرة</h3>
+      <table>
+        <thead><tr><th>الإصدار</th><th>المستهدف</th><th>النوع</th><th>العنوان</th><th>التاريخ</th></tr></thead>
+        <tbody id="upd-history"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<footer>
+  جميع حقوق الطباعة والنشر محفوظة للمهندس مصطفى الفحماوي © 2026 | هاتف وواتساب: 962787774183
+</footer>
+
+<script>
+initFirebase();
+
+function doUpdateLogin() {
+  const auth = getPortalAuth();
+  if (document.getElementById("up-user").value.trim() === auth.updatesUser && document.getElementById("up-pass").value === auth.updatesPass) {
+    document.getElementById("up-login").classList.add("hidden");
+    document.getElementById("up-main").classList.remove("hidden");
+    document.getElementById("btn-logout-up").classList.remove("hidden");
+    populateTargets();
+    renderHistory();
+  } else {
+    show3DAlert("خطأ", "اسم المستخدم أو كلمة المرور غير صحيحة!", "error");
+  }
+}
+
+function populateTargets() {
+  const reg = getRegistry();
+  const sel = document.getElementById("upd-target");
+  sel.innerHTML = `<option value="ALL">🌐 جميع المتاجر والأندرويد (ALL)</option>` +
+    Object.values(reg.stores).map(s => `<option value="${s.storeId}">${s.storeId} - ${s.nameAr}</option>`).join("");
+}
+
+function buildUpdateObject() {
+  return {
+    updateId: "UPD-" + Date.now(),
+    packageFormat: "SMARTSTORE_3D_SSUPD_V1",
+    version: document.getElementById("upd-ver").value.trim() || "1.0.1",
+    targetStoreId: document.getElementById("upd-target").value,
+    mandatory: document.getElementById("upd-type").value === "mandatory",
+    titleAr: document.getElementById("upd-title-ar").value.trim(),
+    titleEn: document.getElementById("upd-title-en").value.trim(),
+    releaseNotesAr: document.getElementById("upd-notes").value.trim(),
+    releaseNotesEn: document.getElementById("upd-notes").value.trim(),
+    patchPayload: {
+      themeOverride: document.getElementById("upd-theme").value || null,
+      securityLevel: "HIGH_AES256",
+      preserveAllData: true
+    },
+    createdAt: new Date().toISOString()
+  };
+}
+
+async function pushApiUpdate() {
+  const upd = buildUpdateObject();
+  const list = getApiUpdates();
+  list.unshift(upd);
+  await saveApiUpdates(list);
+  renderHistory();
+  show3DAlert("تم الإطلاق", `تم إطلاق التحديث ${upd.version} (${upd.mandatory ? "إجباري" : "اختياري"}) للمتجر: ${upd.targetStoreId} عبر الـ API!`, "success");
+}
+
+function exportSsupdFile() {
+  const upd = buildUpdateObject();
+  const blob = new Blob([JSON.stringify(upd, null, 2)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `SmartStore3D_Update_v${upd.version}_${upd.targetStoreId}.ssupd`;
+  a.click();
+  show3DAlert("تم التصدير", "تم توليد ملف التحديث بصيغة (.ssupd) المتوافقة مع لوحة تحكم المدير العام!", "success");
+}
+
+function renderHistory() {
+  const list = getApiUpdates();
+  const tbody = document.getElementById("upd-history");
+  if (!list.length) { tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;color:#64748b;">لا توجد تحديثات صادرة بعد</td></tr>`; return; }
+  tbody.innerHTML = list.map(u => `
+    <tr>
+      <td><strong>${u.version}</strong></td>
+      <td>${u.targetStoreId}</td>
+      <td>${u.mandatory ? "🔴 إجباري" : "🟢 اختياري"}</td>
+      <td>${u.titleAr}</td>
+      <td>${new Date(u.createdAt).toLocaleString("ar-JO")}</td>
+    </tr>
+  `).join("");
+}
+</script>
+</body>
+</html>

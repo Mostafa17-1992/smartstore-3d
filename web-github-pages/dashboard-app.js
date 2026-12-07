@@ -1,0 +1,1202 @@
+/**
+ * SmartStore 3D - GM & Employee Dashboard (All 21 3D Symbolic Sections - Audited & Enhanced)
+ */
+let ACTIVE_DASH_TAB = "products";
+
+const DASH_BUTTONS = [
+  { id: "products", icon: "📦", labelAr: "إضافة وتعديل المنتجات", labelEn: "Products" },
+  { id: "emp_requests", icon: "📨", labelAr: "طلبات الموظفين", labelEn: "Staff Requests" },
+  { id: "pending_orders", icon: "⏳", labelAr: "الطلبات المعلقة", labelEn: "Pending Orders" },
+  { id: "rejected_orders", icon: "🚫", labelAr: "الطلبات المرفوضة", labelEn: "Rejected Orders" },
+  { id: "confirm_delivery", icon: "🚚", labelAr: "تأكيد استلام الطلب", labelEn: "Delivery Confirm" },
+  { id: "all_orders", icon: "🧾", labelAr: "كل الطلبات", labelEn: "All Orders" },
+  { id: "customers", icon: "👥", labelAr: "معلومات العملاء", labelEn: "Customers" },
+  { id: "cat_countries", icon: "🌍", labelAr: "التصنيفات والدول", labelEn: "Categories & Countries" },
+  { id: "users", icon: "🛡️", labelAr: "المستخدمون والصلاحيات", labelEn: "Users & Roles" },
+  { id: "ticker", icon: "📰", labelAr: "الشريط الإخباري", labelEn: "News Ticker" },
+  { id: "store_info", icon: "🏪", labelAr: "معلومات المتجر", labelEn: "Store Info" },
+  { id: "reports", icon: "📊", labelAr: "التقارير ونهاية اليوم", labelEn: "Reports" },
+  { id: "purchases_inv", icon: "📥", labelAr: "المشتريات والمخزون", labelEn: "Purchases & Stock" },
+  { id: "database", icon: "💾", labelAr: "قاعدة البيانات (.ssdb)", labelEn: "Database" },
+  { id: "buy_plan", icon: "💎", labelAr: "شراء خطة / اشتراك", labelEn: "Buy Plan" },
+  { id: "sys_update", icon: "🔄", labelAr: "تحديث النظام (.ssupd)", labelEn: "System Update" },
+  { id: "payment_methods", icon: "💳", labelAr: "طرق الدفع", labelEn: "Payment Methods" },
+  { id: "delivery", icon: "🗺️", labelAr: "التوصيل والمدن", labelEn: "Delivery Fees" },
+  { id: "invoices", icon: "🖨️", labelAr: "الفواتير والنماذج (25+)", labelEn: "Invoices" },
+  { id: "ai_assistant", icon: "🤖", labelAr: "المساعد الذكي", labelEn: "AI Assistant" },
+  { id: "my_ads", icon: "📢", labelAr: "إعلاناتي وأرباحها", labelEn: "My Ads" }
+];
+
+const ALL_PERMISSIONS = DASH_BUTTONS.map(b => ({ id: b.id, labelAr: `${b.icon} ${b.labelAr}`, labelEn: `${b.icon} ${b.labelEn}` }));
+
+function toggleDashboardView(showDash) {
+  if (showDash && (!CURRENT_USER || CURRENT_USER.role === "customer")) {
+    return show3DAlert("غير مصرح", "لوحة التحكم مخصصة للمدير العام والموظفين فقط.", "error");
+  }
+  document.getElementById("storefront-view").classList.toggle("hidden", showDash);
+  document.getElementById("dashboard-view").classList.toggle("hidden", !showDash);
+  if (showDash) renderDashboard();
+}
+
+function isStoreSubscriptionValid() {
+  return ACTIVE_STORE.active && new Date(ACTIVE_STORE.expiresAt) >= new Date();
+}
+
+async function activateManualKey() {
+  const key = document.getElementById("manual-license-key").value.trim();
+  if (!validateLicenseKey(key, ACTIVE_STORE.storeId)) {
+    return show3DAlert("مفتاح غير صالح", "رمز التفعيل لا يتطابق مع معرّف المتجر (" + ACTIVE_STORE.storeId + ").", "error");
+  }
+  ACTIVE_STORE.active = true;
+  ACTIVE_STORE.licenseKey = key;
+  ACTIVE_STORE.expiresAt = new Date(Date.now() + 90 * 86400000).toISOString();
+  await saveState(ACTIVE_STORE);
+  renderDashboard();
+  show3DAlert("تم التفعيل!", "تم تفعيل المتجر بنجاح وفتح كافة أزرار لوحة التحكم.", "success");
+}
+
+function renderDashboard() {
+  const valid = isStoreSubscriptionValid();
+  if (!valid && ACTIVE_DASH_TAB !== "buy_plan") ACTIVE_DASH_TAB = "buy_plan";
+
+  document.getElementById("dash-role-label").textContent = CURRENT_USER.role === "gm"
+    ? (CURRENT_LANG === "ar" ? "المدير العام" : "General Manager")
+    : (CURRENT_LANG === "ar" ? "الموظف" : "Employee");
+
+  document.getElementById("dash-license-status").innerHTML = `
+    Store ID: <strong style="color:var(--accent);">${ACTIVE_STORE.storeId}</strong> |
+    ${CURRENT_LANG==="ar"?"الاشتراك":"Plan"}: <strong>${ACTIVE_STORE.planName}</strong> |
+    ${CURRENT_LANG==="ar"?"الحالة":"Status"}: <span class="badge ${valid?"badge-ok":"badge-bad"}">${valid?(CURRENT_LANG==="ar"?"مفعّل":"Active"):(CURRENT_LANG==="ar"?"منتهي الصلاحية / موقوف":"Expired / Suspended")}</span> |
+    ${CURRENT_LANG==="ar"?"ينتهي في":"Expires"}: ${new Date(ACTIVE_STORE.expiresAt).toLocaleDateString(CURRENT_LANG==="ar"?"ar-JO":"en-US")}
+  `;
+
+  const grid = document.getElementById("dash-buttons-grid");
+  const isEmp = CURRENT_USER.role === "employee";
+  const perms = CURRENT_USER.permissions || [];
+
+  grid.innerHTML = DASH_BUTTONS.map(b => {
+    const allowedBySub = valid || b.id === "buy_plan";
+    let empBlocked = false;
+    if (isEmp && !perms.includes("all")) {
+      empBlocked = !perms.includes(b.id);
+    }
+    const disabled = !allowedBySub || empBlocked;
+    return `<button class="dash-btn ${ACTIVE_DASH_TAB===b.id?"active":""}" ${disabled?"disabled":""} onclick="ACTIVE_DASH_TAB='${b.id}';renderDashboard();">
+      <span class="dash-icon">${b.icon}</span>
+      <span style="font-size:12px;font-weight:700;">${CURRENT_LANG==="ar"?b.labelAr:b.labelEn}</span>
+    </button>`;
+  }).join("");
+
+  renderDashTabContent();
+}
+
+function renderDashTabContent() {
+  const box = document.getElementById("dash-content-area");
+  const isEmp = CURRENT_USER.role === "employee";
+
+  switch (ACTIVE_DASH_TAB) {
+    case "products": {
+      const catOpts = ACTIVE_STORE.categories.map(c => `<option value="${c.id}">${c.nameAr}</option>`).join("");
+      const prodRows = ACTIVE_STORE.products.map((p, idx) => `
+        <tr>
+          <td>${p.id}</td><td>${p.nameAr}</td><td>${p.price} / ${p.discountPrice||"-"}</td><td>${p.stock}</td>
+          <td style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button class="btn3d btn-blue" style="padding:5px 10px;" onclick="editProductForm(${idx})">✏️ تعديل</button>
+            ${!isEmp ? `<button class="btn3d btn-red" style="padding:5px 10px;" onclick="deleteProduct(${idx})">🗑️ حذف</button>` : ""}
+          </td>
+        </tr>`).join("");
+
+      const allReviews = [];
+      ACTIVE_STORE.products.forEach((p, pIdx) => {
+        (p.reviews || []).forEach((r, rIdx) => {
+          allReviews.push({ pIdx, rIdx, prodName: p.nameAr, ...r });
+        });
+      });
+
+      const revRows = allReviews.map(r => `
+        <tr>
+          <td>${r.prodName}</td><td>${r.userName}</td><td>${"⭐".repeat(r.rating)}</td>
+          <td>${r.comment}</td>
+          <td><span class="badge ${r.approved?"badge-ok":"badge-warn"}">${r.approved?"معتمد":"بانتظار الموافقة"}</span></td>
+          <td style="display:flex;gap:5px;">
+            ${!isEmp ? `<button class="btn3d btn-green" style="padding:4px 8px;" onclick="toggleReviewApprove(${r.pIdx},${r.rIdx},true)">✅ نشر</button>
+            <button class="btn3d btn-red" style="padding:4px 8px;" onclick="toggleReviewApprove(${r.pIdx},${r.rIdx},false)">🚫 حجب</button>` : "-"}
+          </td>
+        </tr>`).join("");
+
+      box.innerHTML = `
+        <h3 style="margin-top:0;color:var(--accent);">📦 إدارة المنتجات والمراجعات</h3>
+        <div class="grid2">
+          <div>
+            <label>ID المنتج (تلقائي قابل للتعديل)</label><input id="p-id" value="PRD-${Math.floor(1000+Math.random()*9000)}" />
+            <label>الباركود (اختياري)</label><input id="p-bar" />
+            <label>اسم المنتج (عربي) *</label><input id="p-ar" />
+            <label>اسم المنتج (إنجليزي) *</label><input id="p-en" />
+            <label>التصنيف</label><select id="p-cat">${catOpts}</select>
+          </div>
+          <div>
+            <label>السعر الأصلي (د.أ) *</label><input id="p-price" type="number" step="0.01" />
+            <label>السعر بعد الخصم (اختياري)</label><input id="p-dprice" type="number" step="0.01" />
+            <label>مناسبة الخصم</label><input id="p-docc" placeholder="مثال: عروض رمضان" />
+            <label>تاريخ انتهاء الخصم (اتركه فارغاً ليبقى مستمراً)</label><input id="p-dend" type="datetime-local" />
+            <label>نوع المنتج</label>
+            <select id="p-type" onchange="toggleProductTypePanels()"><option value="standard">منتج افتراضي</option><option value="multi">متعدد الخيارات (قياس/لون)</option><option value="customize">منتج Customize</option></select>
+          </div>
+        </div>
+        <div class="grid2">
+          <div><label>صورة الغلاف (القياس المناسب: 800×800px)</label><input type="file" id="p-cover" accept="image/*" /></div>
+          <div><label>صور إضافية (حد أقصى 5)</label><input type="file" id="p-extra" accept="image/*" multiple /></div>
+        </div>
+        <div id="p-multi-panel" class="hidden" style="margin-top:10px;padding:12px;border:1px solid var(--accent);border-radius:12px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <strong>📏 خيارات القياس واللون المتعددة:</strong>
+            <button type="button" class="btn3d btn-blue" style="padding:5px 12px;" onclick="addVariantRow()">➕ إضافة قياس ولون</button>
+          </div>
+          <div id="p-variants-list" style="margin-top:8px;display:flex;flex-direction:column;gap:6px;"></div>
+        </div>
+        <div id="p-custom-hint" class="hidden" style="margin-top:10px;padding:10px;border:1px dashed var(--gold);border-radius:12px;color:var(--gold);font-size:13px;">
+          🎨 <strong>منتج Customize:</strong> سيظهر زر "رفع تصميمك الخاص" للزبون في صفحة المنتج مع تلميح القياس المناسب (1000×1000px PNG/JPG).
+        </div>
+        <label>الكمية في المخزون</label><input id="p-stock" type="number" value="10" />
+        <input type="hidden" id="p-edit-idx" value="-1" />
+        <button id="p-save-btn" class="btn3d btn-green" style="margin-top:12px;" onclick="saveProductAction()">${isEmp ? "📨 إرسال طلب نشر للمدير العام" : "💾 نشر / حفظ المنتج"}</button>
+        <h4 style="margin-top:20px;color:var(--gold);">قائمة المنتجات</h4>
+        <table><thead><tr><th>ID</th><th>الاسم</th><th>السعر/الخصم</th><th>المخزون</th><th>إجراءات</th></tr></thead><tbody>${prodRows}</tbody></table>
+        <h4 style="margin-top:20px;color:var(--accent);">⭐ مراجعة تقييمات وتعليقات الزبائن</h4>
+        <table><thead><tr><th>المنتج</th><th>العميل</th><th>التقييم</th><th>التعليق</th><th>الحالة</th><th>إجراء</th></tr></thead><tbody>${revRows || '<tr><td colspan="6">لا توجد تعليقات</td></tr>'}</tbody></table>
+      `;
+      break;
+    }
+    case "emp_requests": {
+      const reqs = ACTIVE_STORE.employeeRequests || [];
+      box.innerHTML = `
+        <h3 style="margin-top:0;color:var(--accent);">📨 طلبات الموظفين (نشر منتجات ورفض طلبات)</h3>
+        <table><thead><tr><th>النوع</th><th>الموظف</th><th>التفاصيل</th><th>الحالة</th><th>إجراء المدير</th></tr></thead>
+        <tbody>${reqs.map((r, i) => `
+          <tr>
+            <td>${r.type==="product"?"نشر منتج":"رفض طلب زبون"}</td>
+            <td>${r.staffName}</td>
+            <td>${r.summary} ${r.reason?`<br><small style="color:var(--gold);">السبب: ${r.reason}</small>`:""}</td>
+            <td>${r.status}</td>
+            <td>${!isEmp && r.status==="pending" ? `<button class="btn3d btn-green" onclick="decideEmpReq(${i},'approved')">قبول</button> <button class="btn3d btn-red" onclick="decideEmpReq(${i},'rejected')">رفض</button>` : (r.gmReply||"-")}</td>
+          </tr>`).join("") || '<tr><td colspan="5">لا توجد طلبات موظفين</td></tr>'}</tbody></table>`;
+      break;
+    }
+    case "pending_orders": {
+      const list = ACTIVE_STORE.orders.filter(o => o.status === "pending");
+      box.innerHTML = `
+        <h3 style="margin-top:0;color:var(--gold);">⏳ الطلبات المعلقة</h3>
+        <table><thead><tr><th>رقم الطلب</th><th>العميل</th><th>الدفع</th><th>الإجمالي</th><th>إجراءات</th></tr></thead>
+        <tbody>${list.map(o => `
+          <tr>
+            <td>${o.id}</td><td>${o.customerName} (${o.city})</td>
+            <td>${o.paymentMethod.toUpperCase()} ${o.paymentConfirmed?"✅":"⚠️ بانتظار التأكيد"}</td>
+            <td>${(o.subtotal+o.deliveryFee).toFixed(2)} د.أ</td>
+            <td style="display:flex;gap:5px;flex-wrap:wrap;">
+              <button class="btn3d btn-slate" style="padding:5px 9px;" onclick="previewOrderInvoice('${o.id}')">👁️ عرض</button>
+              <button class="btn3d btn-blue" style="padding:5px 9px;" onclick="printOrderInvoice('${o.id}','A4')">🖨️ طباعة</button>
+              <button class="btn3d btn-purple" style="padding:5px 9px;" onclick="printOrderInvoice('${o.id}','A4')">📄 حفظ PDF</button>
+              ${!o.paymentConfirmed ? `<button class="btn3d btn-gold" style="padding:5px 9px;" onclick="confirmOrderPayment('${o.id}')">💳 تأكيد الدفع</button>` : ""}
+              <button class="btn3d btn-green" style="padding:5px 9px;" onclick="acceptPendingOrder('${o.id}')">✅ قبول</button>
+              <button class="btn3d btn-red" style="padding:5px 9px;" onclick="openRejectOrderModal('${o.id}')">❌ رفض</button>
+            </td>
+          </tr>`).join("") || '<tr><td colspan="5">لا توجد طلبات معلقة</td></tr>'}</tbody></table>`;
+      break;
+    }
+    case "rejected_orders": {
+      const list = ACTIVE_STORE.orders.filter(o => o.status === "rejected");
+      const rejCounts = {};
+      list.forEach(o => { rejCounts[o.customerName] = (rejCounts[o.customerName] || 0) + 1; });
+      box.innerHTML = `
+        <h3 style="margin-top:0;color:var(--red);">🚫 الطلبات المرفوضة</h3>
+        <table><thead><tr><th>رقم الطلب</th><th>العميل</th><th>السبب</th><th>إجراءات</th></tr></thead>
+        <tbody>${list.map(o => `
+          <tr>
+            <td>${o.id}</td><td>${o.customerName}</td><td>${o.rejectReason||"-"}</td>
+            <td style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button class="btn3d btn-slate" style="padding:5px 9px;" onclick="previewOrderInvoice('${o.id}')">👁️ عرض</button>
+              <button class="btn3d btn-purple" style="padding:5px 9px;" onclick="showWhoActionModal('${o.id}')">🕵️ Who Action</button>
+              <button class="btn3d btn-blue" style="padding:5px 9px;" onclick="printOrderInvoice('${o.id}','A4')">🖨️ طباعة</button>
+              ${!isEmp ? `<button class="btn3d btn-red" style="padding:5px 9px;" onclick="blockCustomer('${o.customerId}')">⛔ حجب الزبون</button>` : ""}
+            </td>
+          </tr>`).join("") || '<tr><td colspan="4">لا توجد طلبات مرفوضة</td></tr>'}</tbody></table>
+        <h4 style="margin-top:18px;color:var(--gold);">📊 عدد الطلبات المرفوضة لكل زبون</h4>
+        <table><thead><tr><th>اسم الزبون</th><th>عدد الطلبات المرفوضة</th></tr></thead>
+        <tbody>${Object.entries(rejCounts).map(([n,c])=>`<tr><td>${n}</td><td><strong>${c}</strong></td></tr>`).join("") || '<tr><td colspan="2">لا يوجد</td></tr>'}</tbody></table>`;
+      break;
+    }
+    case "confirm_delivery": {
+      const list = ACTIVE_STORE.orders.filter(o => o.status === "approved_delivery");
+      box.innerHTML = `
+        <h3 style="margin-top:0;color:var(--green);">🚚 قائمة تأكيد استلام الطلب</h3>
+        <table><thead><tr><th>رقم الطلب</th><th>العميل</th><th>التوصيل (د.أ)</th><th>الدفع</th><th>إجراءات</th></tr></thead>
+        <tbody>${list.map(o => `
+          <tr>
+            <td>${o.id}</td><td>${o.customerName}</td>
+            <td><input type="number" value="${o.deliveryFee}" style="width:80px;margin:0;" onchange="updateOrderDeliveryFee('${o.id}',this.value)" /></td>
+            <td>${o.paymentConfirmed?"✅ مدفوع":"⚠️ غير مؤكد"}</td>
+            <td style="display:flex;gap:5px;flex-wrap:wrap;">
+              <button class="btn3d btn-slate" style="padding:5px 9px;" onclick="previewOrderInvoice('${o.id}')">👁️ معاينة</button>
+              ${!o.paymentConfirmed ? `<button class="btn3d btn-gold" style="padding:5px 9px;" onclick="confirmOrderPayment('${o.id}')">💳 تأكيد الدفع</button>` : ""}
+              <button class="btn3d btn-blue" style="padding:5px 9px;" ${!o.paymentConfirmed?"disabled":""} onclick="printOrderInvoice('${o.id}','A4')">🖨️ A4 / PDF</button>
+              <button class="btn3d btn-purple" style="padding:5px 9px;" ${!o.paymentConfirmed?"disabled":""} onclick="printOrderInvoice('${o.id}','80mm')">🧾 حرارية</button>
+              <button class="btn3d btn-green" style="padding:5px 9px;" onclick="confirmOrderDelivered('${o.id}')">✅ تأكيد الاستلام</button>
+            </td>
+          </tr>`).join("") || '<tr><td colspan="5">لا توجد طلبات قيد التوصيل</td></tr>'}</tbody></table>`;
+      break;
+    }
+    case "all_orders": {
+      const q = (document.getElementById("all-ord-q")?.value || "").toLowerCase();
+      const list = ACTIVE_STORE.orders.filter(o => !q || o.id.toLowerCase().includes(q) || o.customerName.toLowerCase().includes(q));
+      box.innerHTML = `
+        <h3 style="margin-top:0;color:var(--accent);">🧾 كل الطلبات</h3>
+        <input id="all-ord-q" placeholder="ابحث برقم الطلب أو اسم العميل..." value="${q}" oninput="renderDashTabContent()" style="max-width:340px;" />
+        <table><thead><tr><th>رقم الطلب</th><th>العميل</th><th>الإجمالي</th><th>الحالة</th><th>الفاتورة</th></tr></thead>
+        <tbody>${list.map(o => `<tr><td>${o.id}</td><td>${o.customerName}</td><td>${(o.subtotal+o.deliveryFee).toFixed(2)} د.أ</td><td>${o.status}</td><td><button class="btn3d btn-slate" style="padding:5px 9px;" onclick="previewOrderInvoice('${o.id}')">👁️ عرض</button> <button class="btn3d btn-blue" style="padding:5px 9px;" onclick="printOrderInvoice('${o.id}','A4')">🖨️ طباعة</button></td></tr>`).join("")}</tbody></table>`;
+      break;
+    }
+    case "customers": {
+      const cq = (document.getElementById("cust-search-q")?.value || "").toLowerCase();
+      const custs = ACTIVE_STORE.users.filter(u => u.role === "customer" && (!cq || u.name.toLowerCase().includes(cq) || u.id.toLowerCase().includes(cq)));
+      box.innerHTML = `
+        <h3 style="margin-top:0;color:var(--accent);">👥 معلومات العملاء</h3>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+          <input id="cust-search-q" placeholder="ابحث باسم الزبون أو رقم ID..." value="${cq}" oninput="renderDashTabContent()" style="max-width:300px;margin:0;" />
+          <button class="btn3d btn-green" onclick="openRegisterModal()">➕ إضافة عميل جديد</button>
+        </div>
+        <table><thead><tr><th>ID</th><th>الاسم</th><th>الهاتف</th><th>المدينة</th><th>إجراءات</th></tr></thead>
+        <tbody>${custs.map(c => `<tr><td>${c.id}</td><td>${c.name}</td><td>${c.phone}</td><td>${c.city}</td><td style="display:flex;gap:5px;flex-wrap:wrap;"><button class="btn3d btn-blue" style="padding:5px 9px;" onclick="viewCustomerDetailsModal('${c.id}')">👁️ عرض وطباعة</button> <button class="btn3d btn-gold" style="padding:5px 9px;" onclick="editCustomerModal('${c.id}')">✏️ تعديل</button> <button class="btn3d btn-red" style="padding:5px 9px;" onclick="deleteUser('${c.id}')">🗑️ حذف</button></td></tr>`).join("")}</tbody></table>`;
+      break;
+    }
+    case "cat_countries": {
+      box.innerHTML = `
+        <h3 style="margin-top:0;color:var(--accent);">🌍 التصنيفات والدول المتاحة</h3>
+        <div class="grid2">
+          <div>
+            <h4>التصنيفات</h4>
+            <input id="new-cat-ar" placeholder="اسم التصنيف عربي" /><input id="new-cat-en" placeholder="اسم التصنيف إنجليزي" />
+            <button class="btn3d btn-green" style="margin-top:8px;" onclick="addCategory()">➕ إضافة تصنيف</button>
+            <ul>${ACTIVE_STORE.categories.map(c => `<li>${c.nameAr} / ${c.nameEn}</li>`).join("")}</ul>
+          </div>
+          <div>
+            <h4>الدول المتاحة بالتسجيل (العربية مفعّلة افتراضياً)</h4>
+            <div style="max-height:280px;overflow-y:auto;">
+              ${ACTIVE_STORE.countries.map((c, i) => `<label style="display:flex;align-items:center;gap:8px;"><input type="checkbox" style="width:auto;" ${c.enabled?"checked":""} onchange="ACTIVE_STORE.countries[${i}].enabled=this.checked;saveState(ACTIVE_STORE);" /> ${c.nameAr} (${c.region})</label>`).join("")}
+            </div>
+          </div>
+        </div>`;
+      break;
+    }
+    case "users": {
+      const staff = ACTIVE_STORE.users.filter(u => u.role !== "customer");
+      box.innerHTML = `
+        <h3 style="margin-top:0;color:var(--accent);">🛡️ المستخدمون والصلاحيات (المدير والموظفون)</h3>
+        <div class="grid2">
+          <input id="nu-user" placeholder="اسم المستخدم" /><input id="nu-pass" placeholder="كلمة المرور" />
+          <input id="nu-name" placeholder="الاسم الكامل" /><select id="nu-role"><option value="employee">موظف</option><option value="gm">مدير عام</option></select>
+        </div>
+        <div style="margin-top:10px;padding:10px;border:1px solid var(--border-col);border-radius:12px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+            <strong>تحديد صلاحيات أزرار لوحة التحكم للمستخدم الجديد (تفعيل / إيقاف تفعيل):</strong>
+            <div style="display:flex;gap:6px;">
+              <button type="button" class="btn3d btn-blue" style="padding:4px 10px;font-size:11px;" onclick="document.querySelectorAll('.nu-perm-chk').forEach(c=>c.checked=true)">✅ تفعيل الكل</button>
+              <button type="button" class="btn3d btn-red" style="padding:4px 10px;font-size:11px;" onclick="document.querySelectorAll('.nu-perm-chk').forEach(c=>c.checked=false)">🚫 إيقاف الكل</button>
+            </div>
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px;margin-top:10px;">
+            ${ALL_PERMISSIONS.map(p=>`<label style="display:flex;align-items:center;gap:6px;margin:0;padding:6px;border:1px solid var(--border-col);border-radius:8px;cursor:pointer;"><input type="checkbox" class="nu-perm-chk" value="${p.id}" style="width:auto;margin:0;" checked /> <span>${p.labelAr}</span></label>`).join("")}
+          </div>
+        </div>
+        <button class="btn3d btn-green" style="margin-top:10px;" onclick="addStaffUser()">➕ إضافة مستخدم</button>
+        <table><thead><tr><th>الاسم</th><th>المستخدم</th><th>الفئة</th><th>إجراءات</th></tr></thead>
+        <tbody>${staff.map(u => `<tr><td>${u.name}</td><td>${u.username}</td><td>${u.role}</td><td style="display:flex;gap:5px;"><button class="btn3d btn-gold" style="padding:5px 9px;" onclick="editStaffUserModal('${u.id}')">✏️ تعديل والصلاحيات</button> <button class="btn3d btn-red" style="padding:5px 9px;" onclick="deleteUser('${u.id}')">🗑️ حذف</button></td></tr>`).join("")}</tbody></table>`;
+      break;
+    }
+    case "ticker": {
+      const tk = ACTIVE_STORE.ticker;
+      box.innerHTML = `
+        <h3 style="margin-top:0;color:var(--accent);">📰 إعدادات الشريط الإخباري</h3>
+        <div class="grid2">
+          <div>
+            <label>حالة الشريط</label><select id="tk-en"><option value="1" ${tk.enabled?"selected":""}>مفعّل</option><option value="0" ${!tk.enabled?"selected":""}>متوقف</option></select>
+            <label>التصميم (8 تصاميم عصرية)</label><select id="tk-des">${TICKER_DESIGNS.map(d => `<option value="${d.id}" ${tk.designId==d.id?"selected":""}>${d.nameAr}</option>`).join("")}</select>
+            <label>نوع الخط (22+ خط)</label>
+            <div style="display:flex;gap:8px;align-items:center;">
+              <select id="tk-font" style="flex:1;">${[...DEFAULT_FONTS, ...(tk.customFonts||[])].map(f => `<option value="${f}" ${tk.font===f?"selected":""}>${f}</option>`).join("")}</select>
+              <label class="btn3d btn-purple" style="margin:0;cursor:pointer;">➕ إضافة خط<input type="file" accept=".ttf,.otf,.woff,.woff2" class="hidden" onchange="uploadCustomFont(this)" /></label>
+            </div>
+          </div>
+          <div>
+            <label>لون الخط</label><input type="color" id="tk-col" value="${tk.color}" />
+            <label>حجم الخط (px)</label><input type="number" id="tk-size" value="${tk.fontSize}" />
+            <label>النص (عربي)</label><input id="tk-ar" value="${tk.textAr}" />
+            <label>النص (إنجليزي)</label><input id="tk-txt-en" value="${tk.textEn}" />
+          </div>
+        </div>
+        <button class="btn3d btn-green" style="margin-top:12px;" onclick="saveTickerSettings()">💾 حفظ إعدادات الشريط</button>`;
+      break;
+    }
+    case "store_info": {
+      box.innerHTML = `
+        <h3 style="margin-top:0;color:var(--accent);">🏪 معلومات المتجر</h3>
+        <p><strong>ID Store (غير قابل للتعديل):</strong> <span style="color:var(--gold);">${ACTIVE_STORE.storeId}</span></p>
+        <div class="grid2">
+          <div><label>اسم المتجر عربي</label><input id="si-nar" value="${ACTIVE_STORE.nameAr}" /><label>اسم المتجر إنجليزي</label><input id="si-nen" value="${ACTIVE_STORE.nameEn}" /><label>الهاتف</label><input id="si-ph" value="${ACTIVE_STORE.phone}" /><label>واتساب</label><input id="si-wa" value="${ACTIVE_STORE.whatsapp}" /></div>
+          <div><label>البريد الإلكتروني</label><input id="si-em" value="${ACTIVE_STORE.email}" /><label>العنوان</label><input id="si-ad" value="${ACTIVE_STORE.address}" /><label>ساعات العمل</label><input id="si-hr" value="${ACTIVE_STORE.hours}" /><label>شعار المتجر (القياس المناسب: 200x200px)</label><input type="file" id="si-logo" accept="image/*" /></div>
+        </div>
+        <label>ملاحظات الفاتورة</label><textarea id="si-notes">${ACTIVE_STORE.invoiceNotes}</textarea>
+        <button class="btn3d btn-green" style="margin-top:12px;" onclick="saveStoreInfo()">💾 حفظ معلومات المتجر</button>`;
+      break;
+    }
+    case "reports": {
+      const delivered = ACTIVE_STORE.orders.filter(o => o.status === "delivered");
+      const totalSales = delivered.reduce((s, o) => s + Number(o.subtotal || 0), 0);
+      const totalUnits = delivered.reduce((s, o) => s + o.items.reduce((x, i) => x + i.qty, 0), 0);
+      const totalPurch = (ACTIVE_STORE.purchases || []).reduce((s, p) => s + Number(p.amount || 0), 0);
+      const netProfit = totalSales - totalPurch;
+      const margin = totalSales > 0 ? ((netProfit / totalSales) * 100).toFixed(1) : "0.0";
+
+      const prodPerf = {};
+      delivered.forEach(o => o.items.forEach(it => {
+        if (!prodPerf[it.nameAr]) prodPerf[it.nameAr] = { qty: 0, rev: 0 };
+        prodPerf[it.nameAr].qty += it.qty;
+        prodPerf[it.nameAr].rev += it.price * it.qty;
+      }));
+
+      box.innerHTML = `
+        <h3 style="margin-top:0;color:var(--accent);">📊 التقارير التفصيلية ونهاية اليوم</h3>
+        <div class="grid2" style="margin-bottom:12px;">
+          <div><label>نوع التقرير</label><select id="rep-type"><option value="all">الكل (مبيعات + مشتريات + أرباح + منتجات)</option><option value="sales">المبيعات</option><option value="purchases">المشتريات</option><option value="profits">الأرباح</option><option value="products">المنتجات</option></select></div>
+          <div><label>الفترة</label><select id="rep-period"><option value="daily">يومي</option><option value="weekly">أسبوعي</option><option value="monthly">شهري</option><option value="yearly">سنوي</option><option value="custom">اختياري (من - إلى)</option></select></div>
+          <div><label>من تاريخ</label><input type="date" id="rep-from" /></div>
+          <div><label>إلى تاريخ</label><input type="date" id="rep-to" /></div>
+        </div>
+        <div class="grid2" style="margin-bottom:14px;">
+          <div class="glass3d"><strong>إجمالي المبيعات:</strong><br><span style="font-size:22px;color:var(--green);">${totalSales.toFixed(2)} د.أ</span></div>
+          <div class="glass3d"><strong>صافي الربح التقديري:</strong><br><span style="font-size:22px;color:var(--gold);">${netProfit.toFixed(2)} د.أ</span></div>
+          <div class="glass3d"><strong>إجمالي الوحدات المباعة:</strong><br><span style="font-size:22px;color:var(--accent);">${totalUnits}</span></div>
+          <div class="glass3d"><strong>هامش الربح:</strong><br><span style="font-size:22px;color:var(--purple);">${margin}%</span></div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;">
+          <button class="btn3d btn-blue" onclick="openPeriodReport('weekly')">📅 تقرير أسبوعي</button>
+          <button class="btn3d btn-purple" onclick="openPeriodReport('monthly')">🗓️ تقرير شهري</button>
+          <button class="btn3d btn-green" onclick="openPeriodReport('yearly')">📆 تقرير سنوي</button>
+          <button class="btn3d btn-slate" onclick="openPeriodReport('custom')">🛠️ تقرير حسب الطلب (من - إلى)</button>
+          <button class="btn3d btn-gold" onclick="openPeriodReport('eod')">🌙 طباعة تقرير نهاية اليوم</button>
+        </div>
+        <h4>📈 أداء المنتجات التفصيلي</h4>
+        <table><thead><tr><th>المنتج</th><th>الوحدات المباعة</th><th>الإيرادات</th></tr></thead>
+        <tbody>${Object.entries(prodPerf).map(([n,v])=>`<tr><td>${n}</td><td>${v.qty}</td><td>${v.rev.toFixed(2)} د.أ</td></tr>`).join("") || '<tr><td colspan="3">لا توجد مبيعات بعد</td></tr>'}</tbody></table>
+        <h4 style="margin-top:16px;">📁 عرض التقارير اليومية المحفوظة تلقائياً</h4>
+        <table><thead><tr><th>تحديد</th><th>التاريخ</th><th>الطلبات</th><th>المبيعات</th><th>طباعة</th></tr></thead>
+        <tbody>${(ACTIVE_STORE.dailyReportsArchive||[]).map((r,i) => `<tr><td><input type="checkbox" class="rep-arch-chk" value="${i}" style="width:auto;" /></td><td>${r.date}</td><td>${r.ordersCount}</td><td>${r.totalSales.toFixed(2)} د.أ</td><td><button class="btn3d btn-blue" style="padding:4px 10px;" onclick="printReportWindow('أرشيف ${r.date}')">🖨️ معاينة/طباعة</button></td></tr>`).join("")}</tbody></table>`;
+      break;
+    }
+    case "purchases_inv": {
+      const pq = (document.getElementById("pur-search-q")?.value || "").toLowerCase();
+      const purs = (ACTIVE_STORE.purchases || []).filter(p => !pq || p.item.toLowerCase().includes(pq) || p.supplier.toLowerCase().includes(pq));
+      box.innerHTML = `
+        <h3 style="margin-top:0;color:var(--accent);">📥 المشتريات والمخزون</h3>
+        <div class="grid2">
+          <div>
+            <h4>إضافة فاتورة مشتريات</h4>
+            <input id="pur-item" placeholder="الصنف" /><input id="pur-amt" type="number" placeholder="السعر الإجمالي (د.أ)" />
+            <input id="pur-sup" placeholder="اسم المورد ومعلومات الاتصال" />
+            <label>أو رفع صورة الفاتورة</label><input type="file" id="pur-img" accept="image/*" />
+            <button class="btn3d btn-green" style="margin-top:10px;" onclick="addPurchaseRecord()">💾 حفظ المشتريات</button>
+            <h4 style="margin-top:14px;">فواتير المشتريات المحفوظة</h4>
+            <input id="pur-search-q" placeholder="ابحث بالصنف أو المورد..." value="${pq}" oninput="renderDashTabContent()" />
+            <table><thead><tr><th>الصنف</th><th>المورد</th><th>القيمة</th><th>صورة</th></tr></thead>
+            <tbody>${purs.map(p=>`<tr><td>${p.item}</td><td>${p.supplier}</td><td>${p.amount} د.أ</td><td>${p.image?`<a href="${p.image}" download="invoice_${p.id}.png" class="btn3d btn-blue" style="padding:3px 8px;text-decoration:none;">📥 حفظ</a>`:"-"}</td></tr>`).join("")}</tbody></table>
+          </div>
+          <div>
+            <h4>المخزون المتوفر (إضافة كميات فقط)</h4>
+            <table><thead><tr><th>المنتج</th><th>المتوفر</th><th>إضافة كمية</th></tr></thead>
+            <tbody>${ACTIVE_STORE.products.map((p, i) => `<tr><td>${p.nameAr}</td><td>${p.stock}</td><td><input type="number" min="1" value="5" id="add-stk-${i}" style="width:70px;margin:0;" /> <button class="btn3d btn-blue" style="padding:4px 8px;" onclick="addStockQty(${i})">➕</button></td></tr>`).join("")}</tbody></table>
+          </div>
+        </div>`;
+      break;
+    }
+    case "database": {
+      box.innerHTML = `
+        <h3 style="margin-top:0;color:var(--accent);">💾 تصدير واستيراد قاعدة البيانات المشفرة (.ssdb)</h3>
+        <div class="grid2">
+          <div class="glass3d">
+            <h4>تصدير قاعدة البيانات</h4>
+            <input id="db-exp-pass" type="password" placeholder="أدخل كلمة سر التصدير" />
+            <button class="btn3d btn-green" style="margin-top:10px;" onclick="handleExportDb()">📤 تصدير (.ssdb)</button>
+          </div>
+          <div class="glass3d">
+            <h4>استيراد قاعدة البيانات</h4>
+            <input type="file" id="db-imp-file" accept=".ssdb,.json" />
+            <input id="db-imp-pass" type="password" placeholder="كلمة سر قاعدة البيانات" />
+            <button class="btn3d btn-blue" style="margin-top:10px;" onclick="handleImportDb()">📥 استيراد (.ssdb)</button>
+          </div>
+        </div>`;
+      break;
+    }
+    case "buy_plan": {
+      box.innerHTML = `
+        <h3 style="margin-top:0;color:var(--gold);">💎 خطط الاشتراك وتجديد الترخيص</h3>
+        <p>للتواصل المباشر: <strong>هاتف وواتساب: 962787774183</strong> | الإيميلات المعتمدة: <code>moshaxana@gmail.com</code> , <code>ps4.amercan@gmail.com</code></p>
+        <div class="grid2">
+          <div class="glass3d"><h4>🥈 النسخة الفضية (30 يوم)</h4><strong style="font-size:22px;color:var(--accent);">10 دينار</strong><br><button class="btn3d btn-blue" style="margin-top:10px;" onclick="openSubForm('silver','النسخة الفضية',10,30)">اختيار الفضية</button></div>
+          <div class="glass3d"><h4>🥇 النسخة الذهبية (90 يوم)</h4><strong style="font-size:22px;color:var(--gold);">25 دينار</strong><br><button class="btn3d btn-gold" style="margin-top:10px;" onclick="openSubForm('gold','النسخة الذهبية',25,90)">اختيار الذهبية</button></div>
+          <div class="glass3d" style="border-color:var(--green);"><h4>👑 النسخة البرو (395 يوم)</h4><strong style="font-size:22px;color:var(--green);">75 دينار (فترة محدودة)</strong><br><small style="color:var(--green);">🎁 تحصل على شهر مجاناً بالإضافة للخصم!</small><br><button class="btn3d btn-green" style="margin-top:10px;" onclick="openSubForm('pro','النسخة البرو',75,395)">اختيار البرو</button></div>
+        </div>
+        <div id="sub-order-form" class="hidden" style="margin-top:16px;"></div>`;
+      break;
+    }
+    case "sys_update": {
+      box.innerHTML = `
+        <h3 style="margin-top:0;color:var(--purple);">🔄 تحديث النظام اليدوي (.ssupd)</h3>
+        <p style="color:var(--muted);">يقبل النظام فقط حزم التحديث الصادرة من بوابة التحديثات بامتداد <code>.ssupd</code>.</p>
+        <input type="file" id="upd-pkg-file" accept=".ssupd" />
+        <button class="btn3d btn-purple" style="margin-top:12px;" onclick="applyManualSsupd()">🚀 بدء التحديث الآمن</button>`;
+      break;
+    }
+    case "payment_methods": {
+      const pm = ACTIVE_STORE.paymentMethods;
+      box.innerHTML = `
+        <h3 style="margin-top:0;color:var(--accent);">💳 تفعيل وإيقاف طرق الدفع</h3>
+        <label><input type="checkbox" style="width:auto;" ${pm.visa?"checked":""} onchange="ACTIVE_STORE.paymentMethods.visa=this.checked;saveState(ACTIVE_STORE);" /> بطاقة Visa</label>
+        <label><input type="checkbox" style="width:auto;" ${pm.cod?"checked":""} onchange="ACTIVE_STORE.paymentMethods.cod=this.checked;saveState(ACTIVE_STORE);" /> الدفع عند الاستلام (COD)</label>
+        <label><input type="checkbox" style="width:auto;" ${pm.cliq?"checked":""} onchange="ACTIVE_STORE.paymentMethods.cliq=this.checked;saveState(ACTIVE_STORE);" /> كليك | Cliq</label>`;
+      break;
+    }
+    case "delivery": {
+      const fees = ACTIVE_STORE.deliveryFees || {};
+      const delOrders = ACTIVE_STORE.orders.filter(o => o.status === "approved_delivery" || o.status === "delivered");
+      box.innerHTML = `
+        <h3 style="margin-top:0;color:var(--accent);">🗺️ إدارة التوصيل</h3>
+        <h4>القسم الأول: تقرير قيمة وحالات التوصيل</h4>
+        <table><thead><tr><th>رقم الطلب</th><th>العميل</th><th>المدينة</th><th>قيمة التوصيل</th><th>الحالة</th></tr></thead>
+        <tbody>${delOrders.map(o=>`<tr><td>${o.id}</td><td>${o.customerName}</td><td>${o.city}</td><td>${o.deliveryFee} د.أ</td><td>${o.status==="delivered"?"✅ تم التسليم":"🚚 جاري التوصيل"}</td></tr>`).join("") || '<tr><td colspan="5">لا توجد طلبات توصيل</td></tr>'}</tbody></table>
+        <h4 style="margin-top:18px;">القسم الثاني: قيمة التوصيل الافتراضية لكل مدينة</h4>
+        <div class="grid2"><input id="del-city" placeholder="اسم المدينة" /><input id="del-fee" type="number" placeholder="قيمة التوصيل (د.أ)" /></div>
+        <button class="btn3d btn-green" style="margin-top:8px;" onclick="saveCityDeliveryFee()">💾 حفظ قيمة المدينة</button>
+        <table><thead><tr><th>المدينة</th><th>قيمة التوصيل</th><th>تعديل</th></tr></thead><tbody>${Object.entries(fees).map(([c,f])=>`<tr><td>${c}</td><td>${f} د.أ</td><td><button class="btn3d btn-gold" style="padding:4px 10px;" onclick="editCityFeeModal('${c}')">✏️ تعديل</button></td></tr>`).join("")}</tbody></table>`;
+      break;
+    }
+    case "invoices": {
+      const iq = (document.getElementById("inv-search-q")?.value || "").toLowerCase();
+      const matched = ACTIVE_STORE.orders.filter(o => !iq || o.id.toLowerCase().includes(iq) || o.customerName.toLowerCase().includes(iq) || o.createdAt.slice(0,10).includes(iq));
+      box.innerHTML = `
+        <h3 style="margin-top:0;color:var(--accent);">🖨️ الفواتير والنماذج (26 نموذج + Excel)</h3>
+        <h4>القسم الأول: بحث عن فاتورة (بالتاريخ / رقم الفاتورة / اسم الزبون)</h4>
+        <input id="inv-search-q" placeholder="مثال: ORD- أو 2026-12 أو اسم العميل" value="${iq}" oninput="renderDashTabContent()" style="max-width:340px;" />
+        <table><thead><tr><th>رقم الفاتورة</th><th>التاريخ</th><th>العميل</th><th>إجراءات</th></tr></thead>
+        <tbody>${matched.slice(0,10).map(o=>`<tr><td>${o.id}</td><td>${o.createdAt.slice(0,10)}</td><td>${o.customerName}</td><td><button class="btn3d btn-slate" style="padding:4px 9px;" onclick="previewOrderInvoice('${o.id}')">👁️ معاينة</button> <button class="btn3d btn-blue" style="padding:4px 9px;" onclick="printOrderInvoice('${o.id}','A4')">🖨️ طباعة A4</button> <button class="btn3d btn-purple" style="padding:4px 9px;" onclick="printOrderInvoice('${o.id}','80mm')">🧾 حرارية</button> <button class="btn3d btn-green" style="padding:4px 9px;" onclick="printOrderInvoice('${o.id}','A4')">📄 حفظ PDF</button></td></tr>`).join("") || '<tr><td colspan="4">لا توجد فواتير</td></tr>'}</tbody></table>
+        <h4 style="margin-top:18px;">القسم الثاني: اختيار نموذج الفاتورة أو رفع قالب Excel</h4>
+        <div class="grid2">
+          <div>
+            <label>اختيار نموذج الفاتورة الافتراضي</label>
+            <select onchange="ACTIVE_STORE.invoiceTemplateId=Number(this.value);saveState(ACTIVE_STORE);">${INVOICE_TEMPLATES.map(t=>`<option value="${t.id}" ${ACTIVE_STORE.invoiceTemplateId===t.id?"selected":""}>${t.nameAr}</option>`).join("")}</select>
+          </div>
+          <div>
+            <label>أو رفع تصميم فاتورة Excel (.xlsx)</label>
+            <input type="file" accept=".xlsx,.xls" onchange="handleExcelInvoiceUpload(this)" />
+          </div>
+        </div>`;
+      break;
+    }
+    case "ai_assistant": {
+      const ai = ACTIVE_STORE.aiAssistant;
+      box.innerHTML = `
+        <h3 style="margin-top:0;color:var(--accent);">🤖 إعدادات المساعد الذكي والواتساب</h3>
+        <label>رقم الواتساب للتحويل</label><input id="ai-wa" value="${ai.whatsapp}" />
+        <button class="btn3d btn-blue" style="margin-top:8px;" onclick="ACTIVE_STORE.aiAssistant.whatsapp=document.getElementById('ai-wa').value;saveState(ACTIVE_STORE);show3DAlert('تم الحفظ','تم تحديث رقم الواتساب','success');">حفظ الرقم</button>
+        <hr style="border-color:#1e293b;margin:14px 0;">
+        <h4>إضافة سؤال وجواب مخصص</h4>
+        <input id="ai-qa-q" placeholder="السؤال (عربي)" /><input id="ai-qa-a" placeholder="الإجابة (عربي)" />
+        <button class="btn3d btn-green" style="margin-top:8px;" onclick="addAiQa()">➕ إضافة</button>
+        <ul>${(ai.qaList||[]).map((x,i)=>`<li><strong>${x.qAr}</strong>: ${x.aAr} <button class="btn3d btn-red" style="padding:2px 8px;" onclick="ACTIVE_STORE.aiAssistant.qaList.splice(${i},1);saveState(ACTIVE_STORE);renderDashTabContent();">✖</button></li>`).join("")}</ul>`;
+      break;
+    }
+    case "my_ads": {
+      const aq = (document.getElementById("ad-search-q")?.value || "").toLowerCase();
+      const ads = (ACTIVE_STORE.ads || []).filter(a => !aq || a.id.toLowerCase().includes(aq) || a.clientName.toLowerCase().includes(aq) || a.title.toLowerCase().includes(aq));
+      box.innerHTML = `
+        <h3 style="margin-top:0;color:var(--accent);">📢 إعلاناتي وتقارير الأرباح</h3>
+        <div class="grid2">
+          <div><input id="ad-client" placeholder="اسم العميل" /><input id="ad-title" placeholder="عنوان الإعلان" /><input id="ad-url" placeholder="رابط التوجيه https://..." /><input id="ad-price" type="number" placeholder="قيمة الإعلان (د.أ)" /></div>
+          <div><select id="ad-pos"><option value="top">أعلى المتجر</option><option value="bottom">أسفل المتجر</option></select><select id="ad-paid"><option value="1">مدفوع</option><option value="0">غير مدفوع</option></select><input id="ad-w" type="number" value="120" placeholder="العرض px" /><input id="ad-h" type="number" value="70" placeholder="الارتفاع px" /><label>صورة الإعلان</label><input type="file" id="ad-img" accept="image/*" /></div>
+        </div>
+        <button class="btn3d btn-green" style="margin-top:10px;" onclick="addNewAd()">➕ نشر الإعلان</button>
+        <h4 style="margin-top:16px;">أرباح وفواتير الإعلانات</h4>
+        <input id="ad-search-q" placeholder="ابحث برقم الإعلان أو اسم العميل أو العنوان..." value="${aq}" oninput="renderDashTabContent()" style="max-width:340px;" />
+        <table><thead><tr><th>العميل</th><th>الإعلان</th><th>القيمة</th><th>الحالة</th><th>طباعة</th></tr></thead>
+        <tbody>${ads.map(a=>`<tr><td>${a.clientName}</td><td>${a.title}</td><td>${a.price} د.أ</td><td>${a.paid?"✅ مدفوع":"❌ غير مدفوع"}</td><td style="display:flex;gap:5px;">${!a.paid?`<button class="btn3d btn-green" style="padding:4px 9px;" onclick="markAdPaid('${a.id}')">✅ تم الدفع</button>`:""}<button class="btn3d btn-blue" style="padding:4px 9px;" onclick="printAdInvoice('${a.id}')">🖨️ طباعة / PDF</button></td></tr>`).join("")}</tbody></table>`;
+      break;
+    }
+  }
+}
+
+// ============================================================================
+// HELPER ACTIONS & 3D MODALS (Zero native alert/confirm/prompt)
+// ============================================================================
+async function toggleReviewApprove(pIdx, rIdx, approve) {
+  ACTIVE_STORE.products[pIdx].reviews[rIdx].approved = approve;
+  await saveState(ACTIVE_STORE);
+  renderDashTabContent();
+  renderStoreProducts();
+}
+
+function openRejectOrderModal(oid) {
+  const root = document.getElementById("app-modal-root");
+  root.innerHTML = `
+    <div class="modal-overlay"><div class="modal-box" style="max-width:460px;">
+      <h3 style="color:var(--red);margin-top:0;">❌ رفض الطلب (${oid})</h3>
+      <label>اختر سبب الرفض:</label>
+      <select id="rej-reason-sel" onchange="document.getElementById('rej-reason-custom').classList.toggle('hidden', this.value!=='أخرى')">
+        <option value="طلب مكرر">طلب مكرر</option>
+        <option value="تم إنشاؤه بالغلط">تم إنشاؤه بالغلط</option>
+        <option value="الزبون غير صادق له سجل سابق بعدم الاستلام">الزبون غير صادق له سجل سابق بعدم الاستلام</option>
+        <option value="أخرى">أخرى (كتابة السبب يدوياً)</option>
+      </select>
+      <input id="rej-reason-custom" class="hidden" placeholder="اكتب السبب يدوياً..." style="margin-top:8px;" />
+      <div style="display:flex;gap:10px;margin-top:16px;">
+        <button class="btn3d btn-red" onclick="submitRejectOrder('${oid}')">تأكيد الرفض</button>
+        <button class="btn3d btn-slate" onclick="closeAppModal()">إلغاء</button>
+      </div>
+    </div></div>`;
+}
+
+async function submitRejectOrder(oid) {
+  let reason = document.getElementById("rej-reason-sel").value;
+  if (reason === "أخرى") reason = document.getElementById("rej-reason-custom").value.trim() || "سبب آخر";
+  closeAppModal();
+  const o = ACTIVE_STORE.orders.find(x => x.id === oid);
+  if (CURRENT_USER.role === "employee") {
+    ACTIVE_STORE.employeeRequests.unshift({ type: "reject_order", orderId: oid, staffName: CURRENT_USER.name, summary: `طلب رفض الطلب ${oid}`, reason, status: "pending" });
+    await saveState(ACTIVE_STORE);
+    return show3DAlert("بانتظار المدير", "تم إرسال طلب الرفض للمدير العام للموافقة.", "info");
+  }
+  if (o) { o.status = "rejected"; o.rejectedBy = CURRENT_USER.name; o.rejectReason = reason; await saveState(ACTIVE_STORE); renderDashTabContent(); }
+}
+
+function showWhoActionModal(oid) {
+  const o = ACTIVE_STORE.orders.find(x => x.id === oid);
+  if (!o) return;
+  show3DAlert("تفاصيل إجراء الرفض (Who Action)", `رقم الطلب: ${o.id}\nتم الرفض بواسطة: ${o.rejectedBy || "المدير العام"}\nسبب الرفض: ${o.rejectReason || "-"}`, "info");
+}
+
+function viewCustomerDetailsModal(cid) {
+  const c = ACTIVE_STORE.users.find(u => u.id === cid);
+  if (!c) return;
+  const root = document.getElementById("app-modal-root");
+  root.innerHTML = `
+    <div class="modal-overlay"><div class="modal-box" style="max-width:480px;">
+      <h3 style="color:var(--accent);margin-top:0;">👤 تفاصيل العميل (${c.id})</h3>
+      <p><strong>الاسم:</strong> ${c.name}<br><strong>اسم المستخدم:</strong> ${c.username}<br><strong>الإيميل:</strong> ${c.email}<br><strong>الهاتف:</strong> ${c.phone}<br><strong>الدولة والمدينة:</strong> ${c.country} - ${c.city}<br><strong>الجنس:</strong> ${c.gender}</p>
+      <div style="display:flex;gap:10px;margin-top:14px;">
+        <button class="btn3d btn-blue" onclick="printHTMLWindow('<html dir=rtl><body style=font-family:Cairo><h2>بطاقة عميل: ${c.name}</h2><p>ID: ${c.id}<br>الهاتف: ${c.phone}<br>الإيميل: ${c.email}<br>العنوان: ${c.country} - ${c.city}</p></body></html>')">🖨️ طباعة</button>
+        <button class="btn3d btn-red" onclick="closeAppModal()">إغلاق</button>
+      </div>
+    </div></div>`;
+}
+
+function editCustomerModal(cid) {
+  const c = ACTIVE_STORE.users.find(u => u.id === cid);
+  if (!c) return;
+  const root = document.getElementById("app-modal-root");
+  root.innerHTML = `
+    <div class="modal-overlay"><div class="modal-box" style="max-width:460px;">
+      <h3 style="color:var(--gold);margin-top:0;">✏️ تعديل بيانات العميل</h3>
+      <label>الاسم</label><input id="ec-name" value="${c.name}" />
+      <label>الهاتف</label><input id="ec-phone" value="${c.phone}" />
+      <label>المدينة</label><input id="ec-city" value="${c.city}" />
+      <div style="display:flex;gap:10px;margin-top:14px;">
+        <button class="btn3d btn-green" onclick="saveEditedCustomer('${c.id}')">💾 حفظ</button>
+        <button class="btn3d btn-red" onclick="closeAppModal()">إلغاء</button>
+      </div>
+    </div></div>`;
+}
+
+async function saveEditedCustomer(cid) {
+  const c = ACTIVE_STORE.users.find(u => u.id === cid);
+  if (c) {
+    c.name = document.getElementById("ec-name").value.trim();
+    c.phone = document.getElementById("ec-phone").value.trim();
+    c.city = document.getElementById("ec-city").value.trim();
+    await saveState(ACTIVE_STORE);
+  }
+  closeAppModal();
+  renderDashTabContent();
+}
+
+function editStaffUserModal(uid) {
+  const u = ACTIVE_STORE.users.find(x => x.id === uid);
+  if (!u) return;
+  const permsHtml = ALL_PERMISSIONS.map(p => `<label style="display:flex;align-items:center;gap:8px;"><input type="checkbox" class="eu-perm-chk" value="${p.id}" style="width:auto;" ${(u.permissions||[]).includes(p.id)||(u.permissions||[]).includes("all")?"checked":""} /> ${p.labelAr}</label>`).join("");
+  const root = document.getElementById("app-modal-root");
+  root.innerHTML = `
+    <div class="modal-overlay"><div class="modal-box" style="max-width:480px;">
+      <h3 style="color:var(--gold);margin-top:0;">✏️ تعديل المستخدم والصلاحيات</h3>
+      <label>الاسم الكامل</label><input id="esu-name" value="${u.name}" />
+      <label>اسم المستخدم</label><input id="esu-user" value="${u.username}" />
+      <label>كلمة المرور</label><input id="esu-pass" value="${u.password}" />
+      <label>الفئة</label><select id="esu-role"><option value="employee" ${u.role==="employee"?"selected":""}>موظف</option><option value="gm" ${u.role==="gm"?"selected":""}>مدير عام</option></select>
+      <h4 style="margin-bottom:4px;color:var(--accent);">الصلاحيات:</h4>
+      ${permsHtml}
+      <div style="display:flex;gap:10px;margin-top:14px;">
+        <button class="btn3d btn-green" onclick="saveEditedStaffUser('${u.id}')">💾 حفظ التعديلات</button>
+        <button class="btn3d btn-red" onclick="closeAppModal()">إلغاء</button>
+      </div>
+    </div></div>`;
+}
+
+async function saveEditedStaffUser(uid) {
+  const u = ACTIVE_STORE.users.find(x => x.id === uid);
+  if (u) {
+    u.name = document.getElementById("esu-name").value.trim();
+    u.username = document.getElementById("esu-user").value.trim();
+    u.password = document.getElementById("esu-pass").value;
+    u.role = document.getElementById("esu-role").value;
+    u.permissions = u.role === "gm" ? ["all"] : Array.from(document.querySelectorAll(".eu-perm-chk:checked")).map(c => c.value);
+    await saveState(ACTIVE_STORE);
+  }
+  closeAppModal();
+  renderDashTabContent();
+}
+
+async function uploadCustomFont(inp) {
+  const f = inp.files[0];
+  if (!f) return;
+  const fontName = f.name.replace(/\.[^/.]+$/, "");
+  const dataUrl = await readFileAsDataURL(f);
+  const face = new FontFace(fontName, `url(${dataUrl})`);
+  await face.load();
+  document.fonts.add(face);
+  ACTIVE_STORE.ticker.customFonts = ACTIVE_STORE.ticker.customFonts || [];
+  if (!ACTIVE_STORE.ticker.customFonts.includes(fontName)) ACTIVE_STORE.ticker.customFonts.push(fontName);
+  ACTIVE_STORE.ticker.font = fontName;
+  await saveState(ACTIVE_STORE);
+  renderDashTabContent();
+  renderTicker();
+  show3DAlert("تم التحميل", `تم تحميل الخط "${fontName}" وإضافته لقائمة الخطوط!`, "success");
+}
+
+function previewReportModal() {
+  const delivered = ACTIVE_STORE.orders.filter(o => o.status === "delivered");
+  const total = delivered.reduce((s, o) => s + Number(o.subtotal || 0), 0);
+  const root = document.getElementById("app-modal-root");
+  root.innerHTML = `<div class="modal-overlay"><div class="modal-box"><h3 style="color:var(--accent);margin-top:0;">👁️ معاينة التقرير</h3><p>المتجر: ${ACTIVE_STORE.nameAr} (${ACTIVE_STORE.storeId})<br>عدد الطلبات المسلمة: ${delivered.length}<br>إجمالي المبيعات: ${total.toFixed(2)} د.أ</p><button class="btn3d btn-blue" onclick="printReportWindow('تقرير المتجر')">🖨️ طباعة / PDF</button> <button class="btn3d btn-red" onclick="closeAppModal()">إغلاق</button></div></div>`;
+}
+
+function printAdInvoice(adId) {
+  const a = (ACTIVE_STORE.ads || []).find(x => x.id === adId);
+  if (!a) return;
+  printHTMLWindow(`<html dir="rtl"><body style="font-family:Cairo,sans-serif;padding:24px;"><h2>فاتورة إعلان: ${a.title}</h2><p>رقم الإعلان: ${a.id}<br>العميل: ${a.clientName}<br>القيمة: ${a.price} د.أ<br>الحالة: ${a.paid ? "مدفوع" : "غير مدفوع"}</p><hr><p>حقوق الطباعة والنشر محفوظة للمهندس مصطفى الفحماوي | 962787774183</p></body></html>`);
+}
+
+async function saveProductAction() {
+  const prod = {
+    id: document.getElementById("p-id").value.trim(),
+    barcode: document.getElementById("p-bar").value.trim(),
+    nameAr: document.getElementById("p-ar").value.trim(),
+    nameEn: document.getElementById("p-en").value.trim() || document.getElementById("p-ar").value.trim(),
+    categoryId: document.getElementById("p-cat").value,
+    price: Number(document.getElementById("p-price").value || 0),
+    discountPrice: Number(document.getElementById("p-dprice").value || 0),
+    discountOccasion: document.getElementById("p-docc").value.trim(),
+    discountEnd: document.getElementById("p-dend").value,
+    type: document.getElementById("p-type").value,
+    stock: Number(document.getElementById("p-stock").value || 0),
+    coverImage: "",
+    extraImages: [],
+    variants: document.getElementById("p-variants").value.split(",").filter(Boolean).map(v => { const [s,c] = v.split("-"); return { size:(s||"").trim(), color:(c||"").trim(), stock: 10 }; }),
+    reviews: []
+  };
+  const cf = document.getElementById("p-cover").files[0];
+  if (cf) prod.coverImage = await readFileAsDataURL(cf);
+  const ef = document.getElementById("p-extra").files;
+  for (let i = 0; i < Math.min(5, ef.length); i++) prod.extraImages.push(await readFileAsDataURL(ef[i]));
+
+  if (CURRENT_USER.role === "employee") {
+    ACTIVE_STORE.employeeRequests.unshift({ type: "product", staffName: CURRENT_USER.name, summary: `طلب نشر: ${prod.nameAr}`, payload: prod, status: "pending", gmReply: "" });
+    await saveState(ACTIVE_STORE);
+    return show3DAlert("تم الإرسال", "تم إرسال طلب نشر المنتج للمدير العام للموافقة!", "success");
+  }
+  const idx = Number(document.getElementById("p-edit-idx").value);
+  if (idx >= 0) ACTIVE_STORE.products[idx] = { ...ACTIVE_STORE.products[idx], ...prod, coverImage: prod.coverImage || ACTIVE_STORE.products[idx].coverImage };
+  else ACTIVE_STORE.products.unshift(prod);
+  await saveState(ACTIVE_STORE);
+  renderStoreProducts();
+  renderDashTabContent();
+  show3DAlert("تم الحفظ", "تم حفظ المنتج بنجاح!", "success");
+}
+
+function editProductForm(idx) {
+  const p = ACTIVE_STORE.products[idx];
+  document.getElementById("p-edit-idx").value = idx;
+  document.getElementById("p-id").value = p.id;
+  document.getElementById("p-bar").value = p.barcode || "";
+  document.getElementById("p-ar").value = p.nameAr;
+  document.getElementById("p-en").value = p.nameEn;
+  document.getElementById("p-price").value = p.price;
+  document.getElementById("p-dprice").value = p.discountPrice || "";
+  document.getElementById("p-stock").value = p.stock;
+}
+
+async function deleteProduct(idx) {
+  if (!(await show3DConfirm("تأكيد الحذف", "هل أنت متأكد من حذف هذا المنتج؟"))) return;
+  ACTIVE_STORE.products.splice(idx, 1);
+  await saveState(ACTIVE_STORE);
+  renderStoreProducts();
+  renderDashTabContent();
+}
+
+async function decideEmpReq(idx, status) {
+  const r = ACTIVE_STORE.employeeRequests[idx];
+  r.status = status;
+  r.gmReply = status === "approved" ? "موافق من المدير العام" : "مرفوض من المدير العام";
+  if (status === "approved" && r.type === "product" && r.payload) ACTIVE_STORE.products.unshift(r.payload);
+  if (status === "approved" && r.type === "reject_order") {
+    const o = ACTIVE_STORE.orders.find(x => x.id === r.orderId);
+    if (o) { o.status = "rejected"; o.rejectedBy = r.staffName; o.rejectReason = r.reason; }
+  }
+  await saveState(ACTIVE_STORE);
+  renderDashTabContent();
+}
+
+async function confirmOrderPayment(oid) {
+  const o = ACTIVE_STORE.orders.find(x => x.id === oid);
+  if (o) { o.paymentConfirmed = true; await saveState(ACTIVE_STORE); renderDashTabContent(); }
+}
+
+async function acceptPendingOrder(oid) {
+  const o = ACTIVE_STORE.orders.find(x => x.id === oid);
+  if (!o) return;
+  if ((o.paymentMethod === "visa" || o.paymentMethod === "cliq") && !o.paymentConfirmed) {
+    return show3DAlert("تأكيد الدفع مطلوب", "لا يمكن قبول طلب Visa أو كليك إلا بعد تأكيد الدفع!", "warning");
+  }
+  o.status = "approved_delivery";
+  await saveState(ACTIVE_STORE);
+  renderDashTabContent();
+}
+
+async function blockCustomer(cid) {
+  const u = ACTIVE_STORE.users.find(x => x.id === cid);
+  if (u) { u.blocked = true; await saveState(ACTIVE_STORE); show3DAlert("تم الحظر", "تم حظر الزبون من إنشاء طلبات جديدة.", "success"); }
+}
+
+async function updateOrderDeliveryFee(oid, fee) {
+  const o = ACTIVE_STORE.orders.find(x => x.id === oid);
+  if (o) { o.deliveryFee = Number(fee || 0); await saveState(ACTIVE_STORE); }
+}
+
+async function confirmOrderDelivered(oid) {
+  const o = ACTIVE_STORE.orders.find(x => x.id === oid);
+  if (o) { o.status = "delivered"; await saveState(ACTIVE_STORE); renderDashTabContent(); show3DAlert("تم التسليم", "تم نقل الطلب لقائمة كل الطلبات واحتسابه في تقارير المبيعات!", "success"); }
+}
+
+function previewOrderInvoice(oid) {
+  const o = ACTIVE_STORE.orders.find(x => x.id === oid);
+  if (!o) return;
+  const html = buildInvoiceHTML(ACTIVE_STORE, o, "A4");
+  const root = document.getElementById("app-modal-root");
+  root.innerHTML = `<div class="modal-overlay"><div class="modal-box"><button class="btn3d btn-red" onclick="closeAppModal()">✖ إغلاق</button><div style="background:#fff;color:#000;padding:12px;border-radius:12px;margin-top:10px;">${html}</div></div></div>`;
+}
+
+function printOrderInvoice(oid, size) {
+  const o = ACTIVE_STORE.orders.find(x => x.id === oid);
+  if (o) printHTMLWindow(buildInvoiceHTML(ACTIVE_STORE, o, size));
+}
+
+async function deleteUser(uid) {
+  ACTIVE_STORE.users = ACTIVE_STORE.users.filter(u => u.id !== uid);
+  await saveState(ACTIVE_STORE);
+  renderDashTabContent();
+}
+
+async function addCategory() {
+  const ar = document.getElementById("new-cat-ar").value.trim();
+  const en = document.getElementById("new-cat-en").value.trim() || ar;
+  if (!ar) return;
+  ACTIVE_STORE.categories.push({ id: "CAT-" + Date.now(), nameAr: ar, nameEn: en });
+  await saveState(ACTIVE_STORE);
+  renderCategoriesFilter();
+  renderDashTabContent();
+}
+
+async function addStaffUser() {
+  ACTIVE_STORE.users.push({
+    id: "U-" + Date.now(),
+    username: document.getElementById("nu-user").value.trim(),
+    password: document.getElementById("nu-pass").value,
+    name: document.getElementById("nu-name").value.trim(),
+    role: document.getElementById("nu-role").value,
+    email: "", phone: "", country: "الأردن", city: "عمان", gender: "ذكر", blocked: false, permissions: ["all"]
+  });
+  await saveState(ACTIVE_STORE);
+  renderDashTabContent();
+}
+
+async function saveTickerSettings() {
+  ACTIVE_STORE.ticker.enabled = document.getElementById("tk-en").value === "1";
+  ACTIVE_STORE.ticker.designId = Number(document.getElementById("tk-des").value);
+  ACTIVE_STORE.ticker.font = document.getElementById("tk-font").value;
+  ACTIVE_STORE.ticker.color = document.getElementById("tk-col").value;
+  ACTIVE_STORE.ticker.fontSize = Number(document.getElementById("tk-size").value || 15);
+  ACTIVE_STORE.ticker.textAr = document.getElementById("tk-ar").value;
+  ACTIVE_STORE.ticker.textEn = document.getElementById("tk-txt-en").value;
+  await saveState(ACTIVE_STORE);
+  renderTicker();
+  show3DAlert("تم الحفظ", "تم تحديث الشريط الإخباري!", "success");
+}
+
+async function saveStoreInfo() {
+  ACTIVE_STORE.nameAr = document.getElementById("si-nar").value;
+  ACTIVE_STORE.nameEn = document.getElementById("si-nen").value;
+  ACTIVE_STORE.phone = document.getElementById("si-ph").value;
+  ACTIVE_STORE.whatsapp = document.getElementById("si-wa").value;
+  ACTIVE_STORE.email = document.getElementById("si-em").value;
+  ACTIVE_STORE.address = document.getElementById("si-ad").value;
+  ACTIVE_STORE.hours = document.getElementById("si-hr").value;
+  ACTIVE_STORE.invoiceNotes = document.getElementById("si-notes").value;
+  const lf = document.getElementById("si-logo").files[0];
+  if (lf) ACTIVE_STORE.logo = await readFileAsDataURL(lf);
+  await saveState(ACTIVE_STORE);
+  renderHeader();
+  show3DAlert("تم الحفظ", "تم حفظ معلومات المتجر بنجاح!", "success");
+}
+
+function printReportWindow(title) {
+  const delivered = ACTIVE_STORE.orders.filter(o => o.status === "delivered");
+  const total = delivered.reduce((s, o) => s + Number(o.subtotal || 0), 0);
+  printHTMLWindow(`<html dir="rtl" lang="ar"><body style="font-family:Cairo,sans-serif;padding:20px;"><h2>${ACTIVE_STORE.nameAr} - ${title}</h2><p>التاريخ: ${new Date().toLocaleString("ar-JO")}</p><p>عدد الطلبات المسلمة: <strong>${delivered.length}</strong> | إجمالي المبيعات: <strong>${total.toFixed(2)} د.أ</strong></p><hr><p>حقوق الطباعة والنشر محفوظة للمهندس مصطفى الفحماوي | 962787774183</p></body></html>`);
+}
+
+async function addPurchaseRecord() {
+  let img = "";
+  const f = document.getElementById("pur-img").files[0];
+  if (f) img = await readFileAsDataURL(f);
+  ACTIVE_STORE.purchases.push({ id: "PUR-" + Date.now(), item: document.getElementById("pur-item").value, amount: Number(document.getElementById("pur-amt").value || 0), supplier: document.getElementById("pur-sup").value, image: img, createdAt: new Date().toISOString() });
+  await saveState(ACTIVE_STORE);
+  renderDashTabContent();
+  show3DAlert("تم الحفظ", "تم تسجيل فاتورة المشتريات في قاعدة البيانات.", "success");
+}
+
+async function addStockQty(idx) {
+  const add = Number(document.getElementById("add-stk-" + idx).value || 0);
+  if (add > 0) { ACTIVE_STORE.products[idx].stock += add; await saveState(ACTIVE_STORE); renderDashTabContent(); }
+}
+
+async function handleExportDb() {
+  const pass = document.getElementById("db-exp-pass").value;
+  if (!pass) return show3DAlert("تنبيه", "يجب وضع كلمة سر لتصدير قاعدة البيانات.", "warning");
+  const encText = await exportEncryptedDatabase(ACTIVE_STORE, pass);
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([encText], { type: "application/json" }));
+  a.download = `${ACTIVE_STORE.storeId}_Backup.ssdb`;
+  a.click();
+  show3DAlert("تم التصدير", "تم تصدير قاعدة البيانات المشفرة بصيغة (.ssdb) بنجاح!", "success");
+}
+
+async function handleImportDb() {
+  const f = document.getElementById("db-imp-file").files[0];
+  const pass = document.getElementById("db-imp-pass").value;
+  if (!f || !pass) return show3DAlert("تنبيه", "اختر ملف .ssdb وأدخل كلمة السر.", "warning");
+  try {
+    const text = await f.text();
+    const storeData = await importEncryptedDatabase(text, pass);
+    ACTIVE_STORE = storeData;
+    await saveState(ACTIVE_STORE);
+    show3DAlert("تم الاستيراد", "تم استيراد قاعدة البيانات بنجاح!", "success");
+    location.reload();
+  } catch (e) {
+    show3DAlert("فشل الاستيراد", "كلمة المرور خاطئة أو الملف تالف!", "error");
+  }
+}
+
+function openSubForm(planId, planTitle, priceJOD, durationDays) {
+  const f = document.getElementById("sub-order-form");
+  f.classList.remove("hidden");
+  f.innerHTML = `
+    <div class="glass3d">
+      <h4>طلب اشتراك: ${planTitle} (${priceJOD} د.أ / ${durationDays} يوم)</h4>
+      <div class="grid2">
+        <input id="sf-name" placeholder="الاسم الكامل *" />
+        <input id="sf-email" placeholder="البريد الإلكتروني *" />
+        <input id="sf-phone" placeholder="رقم الهاتف *" />
+        <select id="sf-pay" onchange="document.getElementById('sf-proof-wrap').classList.toggle('hidden',this.value!=='cliq')">
+          <option value="cash">كاش</option><option value="cliq">كليك (Cliq)</option>
+        </select>
+      </div>
+      <div id="sf-proof-wrap" class="hidden"><label>صورة إثبات الدفع (Cliq):</label><input type="file" id="sf-proof" accept="image/*" /></div>
+      <button class="btn3d btn-green" style="margin-top:12px;" onclick="submitSubOrder('${planId}','${planTitle}',${priceJOD},${durationDays})">📨 إرسال الطلب للإدارة والإيميلات</button>
+    </div>`;
+}
+
+async function submitSubOrder(planId, planTitle, priceJOD, durationDays) {
+  const name = document.getElementById("sf-name").value.trim();
+  const email = document.getElementById("sf-email").value.trim();
+  const phone = document.getElementById("sf-phone").value.trim();
+  const pay = document.getElementById("sf-pay").value;
+  if (!name || !email || !phone) return show3DAlert("بيانات ناقصة", "أدخل الاسم والإيميل والهاتف.", "warning");
+  let proof = "";
+  if (pay === "cliq") {
+    const pf = document.getElementById("sf-proof").files[0];
+    if (!pf) return show3DAlert("تنبيه", "يرجى رفع صورة إثبات الدفع لـ Cliq.", "warning");
+    proof = await readFileAsDataURL(pf);
+  }
+  const reqs = getSubRequests();
+  reqs.unshift({
+    requestId: "SUB-" + Date.now(), storeId: ACTIVE_STORE.storeId, storeName: ACTIVE_STORE.nameAr,
+    planId, planTitle, priceJOD, durationDays, customerName: name, customerEmail: email, customerPhone: phone,
+    paymentMethod: pay, proofImage: proof, status: "pending", createdAt: new Date().toISOString()
+  });
+  await saveSubRequests(reqs);
+  const mailBody = encodeURIComponent(`طلب اشتراك جديد:\nالمتجر: ${ACTIVE_STORE.storeId} (${ACTIVE_STORE.nameAr})\nالخطة: ${planTitle} (${priceJOD} د.أ)\nالاسم: ${name}\nالإيميل: ${email}\nالهاتف: ${phone}\nالدفع: ${pay}`);
+  window.open(`mailto:moshaxana@gmail.com,ps4.amercan@gmail.com?subject=Subscription Request ${ACTIVE_STORE.storeId}&body=${mailBody}`, "_blank");
+  show3DAlert("تم الإرسال", "تم إرسال طلب الاشتراك لبوابة التراخيص وتجهيز رسالة الإيميل إلى moshaxana@gmail.com و ps4.amercan@gmail.com!", "success");
+}
+
+async function applyManualSsupd() {
+  const f = document.getElementById("upd-pkg-file").files[0];
+  if (!f || !f.name.endsWith(".ssupd")) return show3DAlert("صيغة مرفوضة", "يجب اختيار ملف تحديث بامتداد (.ssupd) فقط!", "error");
+  try {
+    const upd = JSON.parse(await f.text());
+    if (upd.packageFormat !== "SMARTSTORE_3D_SSUPD_V1") throw new Error("Invalid");
+    trigger3DUpdateModal(upd);
+  } catch (e) {
+    show3DAlert("ملف غير صالح", "ملف التحديث غير متوافق.", "error");
+  }
+}
+
+async function saveCityDeliveryFee() {
+  const c = document.getElementById("del-city").value.trim();
+  const f = Number(document.getElementById("del-fee").value || 0);
+  if (!c) return;
+  ACTIVE_STORE.deliveryFees[c] = f;
+  await saveState(ACTIVE_STORE);
+  renderDashTabContent();
+}
+
+function handleExcelInvoiceUpload(inp) {
+  const f = inp.files[0];
+  if (!f) return;
+  const r = new FileReader();
+  r.onload = async (e) => {
+    const wb = XLSX.read(e.target.result, { type: "array" });
+    ACTIVE_STORE.customExcelInvoice = wb.SheetNames[0];
+    await saveState(ACTIVE_STORE);
+    show3DAlert("تم الرفع", `تم اعتماد قالب Excel (${f.name}) للفواتير بنجاح!`, "success");
+  };
+  r.readAsArrayBuffer(f);
+}
+
+async function addAiQa() {
+  const q = document.getElementById("ai-qa-q").value.trim();
+  const a = document.getElementById("ai-qa-a").value.trim();
+  if (!q || !a) return;
+  ACTIVE_STORE.aiAssistant.qaList.push({ id: "QA-" + Date.now(), qAr: q, aAr: a, qEn: q, aEn: a });
+  await saveState(ACTIVE_STORE);
+  renderDashTabContent();
+}
+
+async function addNewAd() {
+  let img = "";
+  const f = document.getElementById("ad-img").files[0];
+  if (f) img = await readFileAsDataURL(f);
+  ACTIVE_STORE.ads.push({
+    id: "AD-" + Date.now(),
+    clientName: document.getElementById("ad-client").value.trim(),
+    title: document.getElementById("ad-title").value.trim(),
+    redirectUrl: document.getElementById("ad-url").value.trim(),
+    price: Number(document.getElementById("ad-price").value || 0),
+    position: document.getElementById("ad-pos").value,
+    paid: document.getElementById("ad-paid").value === "1",
+    width: Number(document.getElementById("ad-w").value || 120),
+    height: Number(document.getElementById("ad-h").value || 70),
+    image: img
+  });
+  await saveState(ACTIVE_STORE);
+  renderAds();
+  renderDashTabContent();
+}
+
+
+function toggleProductTypePanels() {
+  const t = document.getElementById("p-type")?.value;
+  document.getElementById("p-multi-panel")?.classList.toggle("hidden", t !== "multi");
+  document.getElementById("p-custom-hint")?.classList.toggle("hidden", t !== "customize");
+  if (t === "multi" && !document.querySelectorAll(".var-row").length) addVariantRow();
+}
+
+function addVariantRow(size = "", color = "", stock = 10) {
+  const list = document.getElementById("p-variants-list");
+  if (!list) return;
+  const row = document.createElement("div");
+  row.className = "var-row";
+  row.style.cssText = "display:grid;grid-template-columns:1fr 1fr 90px 40px;gap:6px;align-items:center;";
+  row.innerHTML = `
+    <input class="var-size" placeholder="القياس (مثل XL)" value="${size}" style="margin:0;" />
+    <input class="var-color" placeholder="اللون (مثل أحمر)" value="${color}" style="margin:0;" />
+    <input class="var-stock" type="number" placeholder="الكمية" value="${stock}" style="margin:0;" />
+    <button type="button" class="btn3d btn-red" style="padding:6px;" onclick="this.parentElement.remove()">✖</button>
+  `;
+  list.appendChild(row);
+}
+
+async function saveProductAction() {
+  const vars = Array.from(document.querySelectorAll(".var-row")).map(r => ({
+    size: r.querySelector(".var-size").value.trim(),
+    color: r.querySelector(".var-color").value.trim(),
+    stock: Number(r.querySelector(".var-stock").value || 10)
+  })).filter(v => v.size || v.color);
+
+  const prod = {
+    id: document.getElementById("p-id").value.trim(),
+    barcode: document.getElementById("p-bar").value.trim(),
+    nameAr: document.getElementById("p-ar").value.trim(),
+    nameEn: document.getElementById("p-en").value.trim() || document.getElementById("p-ar").value.trim(),
+    categoryId: document.getElementById("p-cat").value,
+    price: Number(document.getElementById("p-price").value || 0),
+    discountPrice: Number(document.getElementById("p-dprice").value || 0),
+    discountOccasion: document.getElementById("p-docc").value.trim(),
+    discountEnd: document.getElementById("p-dend").value,
+    type: document.getElementById("p-type").value,
+    stock: Number(document.getElementById("p-stock").value || 0),
+    coverImage: "",
+    extraImages: [],
+    variants: vars,
+    reviews: []
+  };
+  const cf = document.getElementById("p-cover").files[0];
+  if (cf) prod.coverImage = await readFileAsDataURL(cf);
+  const ef = document.getElementById("p-extra").files;
+  for (let i = 0; i < Math.min(5, ef.length); i++) prod.extraImages.push(await readFileAsDataURL(ef[i]));
+
+  if (CURRENT_USER.role === "employee") {
+    ACTIVE_STORE.employeeRequests.unshift({ type: "product", staffName: CURRENT_USER.name, summary: `طلب نشر: ${prod.nameAr}`, payload: prod, status: "pending", gmReply: "" });
+    await saveState(ACTIVE_STORE);
+    return show3DAlert("تم الإرسال", "تم إرسال طلب نشر المنتج للمدير العام للموافقة!", "success");
+  }
+  const idx = Number(document.getElementById("p-edit-idx").value);
+  if (idx >= 0) {
+    const prev = ACTIVE_STORE.products[idx];
+    ACTIVE_STORE.products[idx] = {
+      ...prev,
+      ...prod,
+      coverImage: prod.coverImage || prev.coverImage,
+      extraImages: prod.extraImages.length ? prod.extraImages : (prev.extraImages || []),
+      reviews: prev.reviews || []
+    };
+  } else {
+    ACTIVE_STORE.products.unshift(prod);
+  }
+  await saveState(ACTIVE_STORE);
+  renderStoreProducts();
+  renderDashTabContent();
+  show3DAlert("تم الحفظ", "تم حفظ المنتج بنجاح!", "success");
+}
+
+function editProductForm(idx) {
+  const p = ACTIVE_STORE.products[idx];
+  if (!p) return;
+  document.getElementById("p-edit-idx").value = idx;
+  document.getElementById("p-id").value = p.id;
+  document.getElementById("p-bar").value = p.barcode || "";
+  document.getElementById("p-ar").value = p.nameAr;
+  document.getElementById("p-en").value = p.nameEn;
+  document.getElementById("p-cat").value = p.categoryId || "";
+  document.getElementById("p-price").value = p.price;
+  document.getElementById("p-dprice").value = p.discountPrice || "";
+  document.getElementById("p-docc").value = p.discountOccasion || "";
+  document.getElementById("p-dend").value = p.discountEnd ? p.discountEnd.slice(0,16) : "";
+  document.getElementById("p-type").value = p.type || "standard";
+  document.getElementById("p-stock").value = p.stock;
+  const list = document.getElementById("p-variants-list");
+  if (list) list.innerHTML = "";
+  toggleProductTypePanels();
+  if (p.type === "multi" && (p.variants || []).length) {
+    if (list) list.innerHTML = "";
+    p.variants.forEach(v => addVariantRow(v.size, v.color, v.stock));
+  }
+  const btn = document.getElementById("p-save-btn");
+  if (btn) btn.textContent = "💾 حفظ التعديلات على المنتج";
+  document.getElementById("dash-content-area").scrollIntoView({ behavior: "smooth" });
+}
+
+async function addStaffUser() {
+  const role = document.getElementById("nu-role").value;
+  const perms = role === "gm" ? ["all"] : Array.from(document.querySelectorAll(".nu-perm-chk:checked")).map(c => c.value);
+  ACTIVE_STORE.users.push({
+    id: "U-" + Date.now(),
+    username: document.getElementById("nu-user").value.trim(),
+    password: document.getElementById("nu-pass").value,
+    name: document.getElementById("nu-name").value.trim(),
+    role,
+    email: "", phone: "", country: "الأردن", city: "عمان", gender: "ذكر", blocked: false, permissions: perms
+  });
+  await saveState(ACTIVE_STORE);
+  renderDashTabContent();
+}
+
+function editCityFeeModal(cityName) {
+  const currentFee = ACTIVE_STORE.deliveryFees[cityName] || 0;
+  const root = document.getElementById("app-modal-root");
+  root.innerHTML = `
+    <div class="modal-overlay"><div class="modal-box" style="max-width:420px;">
+      <h3 style="color:var(--gold);margin-top:0;">✏️ تعديل المدينة وقيمة التوصيل</h3>
+      <label>اسم المدينة</label><input id="ecf-name" value="${cityName}" />
+      <label>قيمة التوصيل (د.أ)</label><input id="ecf-fee" type="number" step="0.5" value="${currentFee}" />
+      <div style="display:flex;gap:10px;margin-top:14px;">
+        <button class="btn3d btn-green" onclick="saveEditedCityFee('${cityName}')">💾 حفظ التعديل</button>
+        <button class="btn3d btn-red" onclick="closeAppModal()">إلغاء</button>
+      </div>
+    </div></div>`;
+}
+
+async function saveEditedCityFee(oldCity) {
+  const newCity = document.getElementById("ecf-name").value.trim();
+  const newFee = Number(document.getElementById("ecf-fee").value || 0);
+  if (!newCity) return;
+  if (oldCity !== newCity) delete ACTIVE_STORE.deliveryFees[oldCity];
+  ACTIVE_STORE.deliveryFees[newCity] = newFee;
+  await saveState(ACTIVE_STORE);
+  closeAppModal();
+  renderDashTabContent();
+}
+
+async function markAdPaid(adId) {
+  const ad = (ACTIVE_STORE.ads || []).find(a => a.id === adId);
+  if (ad) { ad.paid = true; await saveState(ACTIVE_STORE); renderDashTabContent(); }
+}
+
+function openPeriodReport(period) {
+  const now = new Date();
+  let start = new Date(0);
+  let title = "تقرير تفصيلي";
+  if (period === "weekly") { start = new Date(now - 7 * 86400000); title = "التقرير الأسبوعي"; }
+  else if (period === "monthly") { start = new Date(now - 30 * 86400000); title = "التقرير الشهري"; }
+  else if (period === "yearly") { start = new Date(now - 365 * 86400000); title = "التقرير السنوي"; }
+  else if (period === "eod") { start = new Date(now.toISOString().slice(0,10) + "T00:00:00"); title = "تقرير نهاية اليوم (12:00AM - الآن)"; }
+  else if (period === "custom") {
+    const f = document.getElementById("rep-from")?.value;
+    const t = document.getElementById("rep-to")?.value;
+    start = f ? new Date(f) : new Date(0);
+    title = `تقرير مخصص (${f||"..."} إلى ${t||"..."})`;
+  }
+  const delivered = ACTIVE_STORE.orders.filter(o => o.status === "delivered" && new Date(o.createdAt) >= start);
+  const totalSales = delivered.reduce((s, o) => s + Number(o.subtotal || 0), 0);
+  const root = document.getElementById("app-modal-root");
+  root.innerHTML = `
+    <div class="modal-overlay"><div class="modal-box">
+      <h3 style="color:var(--accent);margin-top:0;">👁️ معاينة: ${title}</h3>
+      <p><strong>المتجر:</strong> ${ACTIVE_STORE.nameAr} (${ACTIVE_STORE.storeId})<br><strong>عدد الطلبات المسلمة:</strong> ${delivered.length}<br><strong>إجمالي المبيعات:</strong> ${totalSales.toFixed(2)} د.أ</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;">
+        <button class="btn3d btn-blue" onclick="printFormattedReport('${title}', ${delivered.length}, ${totalSales}, 'A4')">🖨️ طباعة A4</button>
+        <button class="btn3d btn-purple" onclick="printFormattedReport('${title}', ${delivered.length}, ${totalSales}, '80mm')">🧾 طباعة حرارية 80mm</button>
+        <button class="btn3d btn-green" onclick="printFormattedReport('${title}', ${delivered.length}, ${totalSales}, 'A4')">📄 حفظ PDF</button>
+        <button class="btn3d btn-red" onclick="closeAppModal()">✖ إغلاق</button>
+      </div>
+    </div></div>`;
+}
+
+function printFormattedReport(title, count, total, paper) {
+  const isTh = paper === "80mm";
+  printHTMLWindow(`<!DOCTYPE html><html dir="rtl" lang="ar"><head><meta charset="UTF-8"><style>@page{size:${isTh?"80mm auto":"A4"};margin:${isTh?"4mm":"15mm"};}body{font-family:Cairo,sans-serif;width:${isTh?"80mm":"210mm"};margin:0 auto;font-size:${isTh?"11px":"14px"};}</style></head><body><h2>${ACTIVE_STORE.nameAr}</h2><h3>${title}</h3><p>التاريخ: ${new Date().toLocaleString("ar-JO")}</p><p>الطلبات المسلمة: <strong>${count}</strong><br>إجمالي المبيعات: <strong>${total.toFixed(2)} د.أ</strong></p><hr><p style="font-size:11px;">حقوق الطباعة والنشر محفوظة للمهندس مصطفى الفحماوي | 962787774183</p></body></html>`);
+}
