@@ -816,14 +816,31 @@ struct StoreWebView: UIViewRepresentable {
     }
 }
 `);
+  zip.file("ios-app/Assets.xcassets/Contents.json", JSON.stringify({ info: { author: "xcode", version: 1 } }, null, 2));
+  zip.file("ios-app/Assets.xcassets/AppIcon.appiconset/Contents.json", JSON.stringify({
+    images: [{ filename: "icon-1024.png", idiom: "universal", platform: "ios", size: "1024x1024" }],
+    info: { author: "xcode", version: 1 }
+  }, null, 2));
   zip.file("ios-app/Info.plist", `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
   <key>CFBundleDisplayName</key>
   <string>${safeXmlName}</string>
+  <key>CFBundleExecutable</key>
+  <string>$(EXECUTABLE_NAME)</string>
   <key>CFBundleIdentifier</key>
   <string>${pkgName}</string>
+  <key>CFBundleName</key>
+  <string>SmartStoreApp</string>
+  <key>CFBundlePackageType</key>
+  <string>APPL</string>
+  <key>CFBundleShortVersionString</key>
+  <string>1.0</string>
+  <key>CFBundleVersion</key>
+  <string>1</string>
+  <key>UILaunchScreen</key>
+  <dict/>
   <key>LSApplicationQueriesSchemes</key>
   <array>
     <string>whatsapp</string>
@@ -832,6 +849,48 @@ struct StoreWebView: UIViewRepresentable {
   </array>
 </dict>
 </plist>
+`);
+  zip.file("ios-app/project.yml", `name: SmartStoreApp
+options:
+  bundleIdPrefix: com.smartstore
+targets:
+  SmartStoreApp:
+    type: application
+    platform: iOS
+    deploymentTarget: "15.0"
+    sources:
+      - path: SmartStoreApp.swift
+      - path: ContentView.swift
+      - path: Assets.xcassets
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ${pkgName}
+        INFOPLIST_FILE: Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        CODE_SIGNING_ALLOWED: NO
+        CODE_SIGNING_REQUIRED: NO
+`);
+  zip.file("ios-app/.github/workflows/build-ios-ipa.yml", `name: Build ${storeId} iOS IPA
+on: [push, workflow_dispatch]
+jobs:
+  build-ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Build Unsigned IPA
+        run: |
+          xcodegen generate
+          xcodebuild -project SmartStoreApp.xcodeproj -scheme SmartStoreApp -sdk iphoneos -configuration Release -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
+          mkdir -p Payload
+          cp -r build/Build/Products/Release-iphoneos/SmartStoreApp.app Payload/
+          zip -r SmartStore_${storeId}.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: "${storeId}-ios-ipa"
+          path: "SmartStore_${storeId}.ipa"
 `);
 
   }
