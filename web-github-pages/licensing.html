@@ -321,7 +321,9 @@ async function createNewStore() {
     <p><strong>حد المنتجات:</strong> ${maxProducts < 0 ? "غير مقيد ∞" : maxProducts} | <strong>حد التصنيفات:</strong> ${maxCategories < 0 ? "غير مقيد ∞" : maxCategories}</p>
     <p><strong>رابط المتجر المخصص:</strong> <a href="index.html?store=${sid}" target="_blank" style="color:#38bdf8;">index.html?store=${sid}</a></p>
     <div style="margin-top:12px;display:flex;gap:10px;flex-wrap:wrap;">
-      <button class="btn3d btn-purple" onclick="downloadStoreAndroidBundle('${sid}')">📱 توليد وتحميل حزمة الأندرويد + الآيفون المرتبطة بالمتجر (APK & iOS)</button>
+      <button class="btn3d btn-green" onclick="downloadStorePlatformBundle('${sid}', 'android')">🤖 Android Download</button>
+      <button class="btn3d btn-purple" onclick="downloadStorePlatformBundle('${sid}', 'ios')">🍎 IOS For IPhone Download</button>
+      <button class="btn3d btn-blue" onclick="downloadStorePlatformBundle('${sid}', 'windows')">🪟 Windows Download</button>
     </div>
     <small style="color:#94a3b8;display:block;margin-top:8px;">الحزمة المولّدة مرتبطة حصراً بـ <strong>${sid}</strong> وتحمل اسم المتجر وشعاره وتتيح تصفح المتجر، تسجيل الدخول، تسجيل عميل جديد، إتمام الشراء، ودخول المدير العام على نفس قاعدة البيانات السحابية.</small>
   `;
@@ -344,7 +346,9 @@ function renderStoresTable(reg) {
       <td style="display:flex;gap:6px;flex-wrap:wrap;">
         <button class="btn3d ${st.active ? "btn-red" : "btn-green"}" style="padding:6px 12px;font-size:12px;" onclick="toggleStoreActive('${st.storeId}')">${st.active ? "إيقاف" : "تفعيل"}</button>
         <button class="btn3d btn-blue" style="padding:6px 12px;font-size:12px;" onclick="openEditStore('${st.storeId}')">تعديل</button>
-        <button class="btn3d btn-purple" style="padding:6px 12px;font-size:12px;" onclick="downloadStoreAndroidBundle('${st.storeId}')">📱 APK + iOS</button>
+        <button class="btn3d btn-green" style="padding:6px 10px;font-size:12px;" onclick="downloadStorePlatformBundle('${st.storeId}', 'android')">🤖 Android Download</button>
+        <button class="btn3d btn-purple" style="padding:6px 10px;font-size:12px;" onclick="downloadStorePlatformBundle('${st.storeId}', 'ios')">🍎 IOS For IPhone Download</button>
+        <button class="btn3d btn-blue" style="padding:6px 10px;font-size:12px;" onclick="downloadStorePlatformBundle('${st.storeId}', 'windows')">🪟 Windows Download</button>
       </td>
     </tr>`;
   }).join("");
@@ -560,7 +564,9 @@ async function generateAppIconBase64(logoDataUrl, labelText) {
   return c.toDataURL("image/png").split(",")[1];
 }
 
-async function downloadStoreAndroidBundle(storeId) {
+async function downloadStoreAndroidBundle(storeId) { return downloadStorePlatformBundle(storeId, 'android'); }
+
+async function downloadStorePlatformBundle(storeId, platform) {
   if (typeof JSZip === "undefined") {
     return show3DAlert("تنبيه", "مكتبة ضغط الحزم قيد التحميل، يرجى المحاولة بعد ثوانٍ.", "warning");
   }
@@ -574,6 +580,7 @@ async function downloadStoreAndroidBundle(storeId) {
   const safeXmlName = (st.nameAr || st.nameEn || storeId).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   const iconPngBase64 = await generateAppIconBase64(st.logo, st.nameEn || storeId);
 
+  if (platform === 'android') {
   // 1. Android Project
   zip.file("android-app/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png", iconPngBase64, { base64: true });
   zip.file("android-app/app/src/main/java/" + pkgName.replace(/\./g, "/") + "/MainActivity.kt", `package ${pkgName}
@@ -751,6 +758,9 @@ jobs:
         with: { name: "${storeId}-apk", path: "app/build/outputs/apk/debug/*.apk" }
 `);
 
+  }
+
+  if (platform === 'ios') {
   // 2. iOS SwiftUI Project
   zip.file("ios-app/Assets.xcassets/AppIcon.appiconset/icon-1024.png", iconPngBase64, { base64: true });
   zip.file("ios-app/SmartStoreApp.swift", `import SwiftUI
@@ -824,6 +834,106 @@ struct StoreWebView: UIViewRepresentable {
 </plist>
 `);
 
+  }
+
+  if (platform === 'windows') {
+  // 3. Windows Desktop App (Electron + NSIS setup.exe + GitHub Actions Windows Builder)
+  zip.file("windows-app/build/icon.png", iconPngBase64, { base64: true });
+  zip.file("windows-app/package.json", JSON.stringify({
+    name: "smartstore-" + storeId.toLowerCase().replace(/[^a-z0-9]/g, ""),
+    version: "1.0.0",
+    description: st.nameEn || st.nameAr,
+    main: "main.js",
+    scripts: {
+      start: "electron .",
+      dist: "electron-builder --win nsis"
+    },
+    build: {
+      appId: pkgName,
+      productName: st.nameAr || st.nameEn || storeId,
+      directories: { output: "dist" },
+      win: {
+        target: [{ target: "nsis", arch: ["x64"] }],
+        icon: "build/icon.png"
+      },
+      nsis: {
+        oneClick: false,
+        allowToChangeInstallationDirectory: true,
+        createDesktopShortcut: true,
+        createStartMenuShortcut: true,
+        shortcutName: st.nameAr || st.nameEn || storeId
+      }
+    },
+    devDependencies: {
+      electron: "^31.0.0",
+      "electron-builder": "^24.13.3"
+    }
+  }, null, 2));
+
+  zip.file("windows-app/main.js", `const { app, BrowserWindow, shell } = require("electron");
+
+const STORE_URL = "${baseUrl}?store=${storeId}";
+
+function createWindow() {
+  const win = new BrowserWindow({
+    width: 1280,
+    height: 820,
+    title: "${safeXmlName}",
+    autoHideMenuBar: true,
+    webPreferences: {
+      nodeIntegration: false,
+      contextIsolation: true
+    }
+  });
+  win.loadURL(STORE_URL);
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    shell.openExternal(url);
+    return { action: "deny" };
+  });
+  win.webContents.on("will-navigate", (event, url) => {
+    if (url.startsWith("tel:") || url.startsWith("mailto:") || url.startsWith("whatsapp:") ||
+        url.includes("wa.me") || (!url.includes("github.io") && !url.startsWith("file://"))) {
+      event.preventDefault();
+      shell.openExternal(url);
+    }
+  });
+}
+
+app.whenReady().then(createWindow);
+app.on("window-all-closed", () => { if (process.platform !== "darwin") app.quit(); });
+`);
+
+  zip.file("windows-app/.github/workflows/build-windows-setup.yml", `name: Build ${storeId} Windows setup.exe
+on: [push, workflow_dispatch]
+jobs:
+  build-win:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install dependencies
+        run: npm install
+      - name: Build NSIS setup.exe
+        run: npx electron-builder --win nsis
+      - uses: actions/upload-artifact@v4
+        with:
+          name: "${storeId}-windows-setup-exe"
+          path: "dist/*.exe"
+`);
+
+  zip.file("windows-app/Install_Quick_Windows_App.bat", `@echo off
+title Install ${st.nameEn || storeId}
+echo Creating Desktop Shortcut for ${st.nameEn || storeId}...
+set "URL=${baseUrl}?store=${storeId}"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$ws = New-Object -ComObject WScript.Shell; $s = $ws.CreateShortcut('$env:USERPROFILE\Desktop\${st.nameEn || storeId}.lnk'); $s.TargetPath = 'msedge.exe'; $s.Arguments = '--app=' + '%URL%'; $s.Save()"
+echo Done! Shortcut created on Desktop.
+pause
+`);
+
+  }
+
   zip.file("STORE_CONFIG.json", JSON.stringify({
     storeId: st.storeId,
     storeNameAr: st.nameAr,
@@ -835,12 +945,14 @@ struct StoreWebView: UIViewRepresentable {
     features: ["browse", "quick_whatsapp_order", "customer_login", "customer_register", "checkout", "gm_full_dashboard", "cloud_firestore_sync"]
   }, null, 2));
 
+  const platNames = { android: "Android_APK", ios: "IOS_IPhone", windows: "Windows_Setup_EXE" };
+  const platLabels = { android: "الأندرويد (APK)", ios: "الآيفون (iOS)", windows: "الويندوز (setup.exe)" };
   const blob = await zip.generateAsync({ type: "blob" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  a.download = `SmartStore3D_${storeId}_Android_iOS_Bundle.zip`;
+  a.download = `SmartStore3D_${storeId}_${platNames[platform] || platform}.zip`;
   a.click();
-  show3DAlert("تم التوليد بنجاح", `تم توليد حزمة الأندرويد + الآيفون الخاصة بالمتجر (${storeId}) باسم وشعار المتجر!`, "success");
+  show3DAlert("تم التوليد بنجاح", `تم توليد حزمة ${platLabels[platform] || platform} الخاصة بالمتجر (${storeId}) باسم وشعار المتجر!`, "success");
 }
 </script>
 </body>
