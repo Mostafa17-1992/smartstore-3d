@@ -431,7 +431,7 @@ function renderStoreProducts() {
           <div style="display:flex;gap:6px;margin-top:12px;flex-wrap:wrap;">
             <button class="btn3d btn-blue" style="flex:1;justify-content:center;" onclick="openProductDetail('${p.id}')">👁️ عرض</button>
             <button class="btn3d btn-green" style="flex:1;justify-content:center;" onclick="quickAddToCart('${p.id}')">🛒 ${I18N[CURRENT_LANG].addToCart}</button>
-            <button class="btn3d btn-gold" style="width:100%;justify-content:center;" onclick="openQuickWhatsAppModal('${p.id}')">💬 طلب سريع WhatsApp</button>
+            <button class="btn3d btn-gold" style="width:100%;justify-content:center;" onclick="openQuickWhatsAppModal('${p.id}')">${WA_ICON_SVG} طلب سريع WhatsApp</button>
           </div>
         </div>
       </div>`;
@@ -523,7 +523,7 @@ function openProductDetail(pid) {
           ${variantSel}
           ${customUp}
           <button class="btn3d btn-green" style="width:100%;justify-content:center;margin-top:16px;" onclick="addDetailToCart('${p.id}')">🛒 أضف للسلة</button>
-          <button class="btn3d btn-gold" style="width:100%;justify-content:center;margin-top:8px;" onclick="openQuickWhatsAppModal('${p.id}')">💬 طلب سريع WhatsApp (بدون تسجيل)</button>
+          <button class="btn3d btn-gold" style="width:100%;justify-content:center;margin-top:8px;" onclick="openQuickWhatsAppModal('${p.id}')">${WA_ICON_SVG} طلب سريع WhatsApp (بدون تسجيل)</button>
         </div>
       </div>
       <hr style="border-color:#1e293b;margin:18px 0;">
@@ -584,27 +584,67 @@ async function submitProductReview(pid) {
   show3DAlert("تم الإرسال", "تم إرسال تقييمك وبانتظار موافقة المدير العام للنشر.", "success");
 }
 
+let CART_SELECTED_CITY = "";
+
+function toggleCartItem(idx) {
+  CART[idx].selected = !(CART[idx].selected !== false);
+  openCartModal();
+}
+
+function updateCartQty(idx, delta) {
+  const newQty = Number(CART[idx].qty || 1) + delta;
+  if (newQty <= 0) {
+    CART.splice(idx, 1);
+  } else {
+    CART[idx].qty = newQty;
+  }
+  document.getElementById("cart-count").textContent = CART.length;
+  openCartModal();
+}
+
 function openCartModal() {
   const root = document.getElementById("app-modal-root");
   if (!CART.length) return show3DAlert("السلة فارغة", "لم تقم بإضافة أي منتجات للسلة بعد.", "info");
-  const subtotal = CART.reduce((s, i) => s + i.price * i.qty, 0);
-  const city = CURRENT_USER ? CURRENT_USER.city : "عمان";
-  const deliveryFee = Number(ACTIVE_STORE.deliveryFees[city] || 3);
+  const cities = Object.keys(ACTIVE_STORE.deliveryFees || { "عمان": 3 });
+  if (!CART_SELECTED_CITY || !cities.includes(CART_SELECTED_CITY)) {
+    CART_SELECTED_CITY = (CURRENT_USER && cities.includes(CURRENT_USER.city)) ? CURRENT_USER.city : (cities[0] || "عمان");
+  }
+  const selectedItems = CART.filter(c => c.selected !== false);
+  const subtotal = selectedItems.reduce((s, i) => s + Number(i.price) * Number(i.qty || 1), 0);
+  const deliveryFee = selectedItems.length ? Number((ACTIVE_STORE.deliveryFees || {})[CART_SELECTED_CITY] ?? 3) : 0;
   const pm = ACTIVE_STORE.paymentMethods || { visa: true, cod: true, cliq: true };
 
   root.innerHTML = `
-    <div class="modal-overlay"><div class="modal-box">
+    <div class="modal-overlay"><div class="modal-box" style="max-width:650px;">
       <div style="display:flex;justify-content:space-between;align-items:center;">
         <h2 style="margin:0;color:var(--gold);">🛒 سلة المشتريات وإتمام الشراء</h2>
         <button class="btn3d btn-red" onclick="closeAppModal()">✖</button>
       </div>
       <table>
-        <thead><tr><th>المنتج</th><th>السعر</th><th>حذف</th></tr></thead>
-        <tbody>${CART.map((c, idx) => `<tr><td>${c.nameAr} ${c.variant?`(${c.variant})`:""}</td><td>${formatPrice(c.price, CURRENT_LANG)}</td><td><button class="btn3d btn-red" style="padding:4px 10px;" onclick="CART.splice(${idx},1);document.getElementById('cart-count').textContent=CART.length;openCartModal();">🗑️</button></td></tr>`).join("")}</tbody>
+        <thead><tr><th>تحديد</th><th>المنتج</th><th>الكمية</th><th>السعر</th><th>حذف</th></tr></thead>
+        <tbody>${CART.map((c, idx) => `
+          <tr>
+            <td><input type="checkbox" style="width:18px;height:18px;margin:0;cursor:pointer;" ${c.selected !== false ? "checked" : ""} onchange="toggleCartItem(${idx})" /></td>
+            <td>${c.nameAr} ${c.variant?`(${c.variant})`:""}</td>
+            <td>
+              <div style="display:flex;align-items:center;gap:6px;">
+                <button class="btn3d btn-slate" style="padding:3px 9px;" onclick="updateCartQty(${idx}, -1)">-</button>
+                <strong>${c.qty || 1}</strong>
+                <button class="btn3d btn-blue" style="padding:3px 9px;" onclick="updateCartQty(${idx}, 1)">+</button>
+              </div>
+            </td>
+            <td>${formatPrice(Number(c.price) * Number(c.qty || 1), CURRENT_LANG)}</td>
+            <td><button class="btn3d btn-red" style="padding:4px 10px;" onclick="CART.splice(${idx},1);document.getElementById('cart-count').textContent=CART.length;openCartModal();">🗑️</button></td>
+          </tr>`).join("")}
+        </tbody>
       </table>
-      <p style="margin-top:12px;">المجموع الفرعي: <strong>${formatPrice(subtotal, CURRENT_LANG)}</strong> | التوصيل (${city}): <strong>${formatPrice(deliveryFee, CURRENT_LANG)}</strong><br>
+      <label>المحافظة / المدينة لحساب التوصيل:</label>
+      <select id="chk-city" onchange="CART_SELECTED_CITY=this.value;openCartModal();">
+        ${cities.map(ct => `<option value="${ct}" ${ct===CART_SELECTED_CITY?"selected":""}>${ct} (${formatPrice(ACTIVE_STORE.deliveryFees[ct], CURRENT_LANG)})</option>`).join("")}
+      </select>
+      <p style="margin-top:12px;">المجموع الفرعي (${selectedItems.length} منتجات محددة): <strong>${formatPrice(subtotal, CURRENT_LANG)}</strong> | التوصيل (${CART_SELECTED_CITY}): <strong>${formatPrice(deliveryFee, CURRENT_LANG)}</strong><br>
       <span style="font-size:18px;color:var(--green);">الإجمالي الكلي: <strong>${formatPrice(subtotal + deliveryFee, CURRENT_LANG)}</strong></span></p>
-      <label>طريقة الدفع:</label>
+      <label>طريقة الدفع (للطلب عبر الموقع):</label>
       <select id="chk-pay" onchange="document.getElementById('chk-cliq-box').classList.toggle('hidden', this.value!=='cliq')">
         ${pm.cod ? `<option value="cod">💵 الدفع عند الاستلام</option>` : ""}
         ${pm.visa ? `<option value="visa">💳 بطاقة Visa</option>` : ""}
@@ -614,14 +654,19 @@ function openCartModal() {
         <label style="margin-top:0;">رفع صورة إثبات الدفع (إجباري لـ Cliq):</label>
         <input type="file" id="chk-cliq-proof" accept="image/*" />
       </div>
-      <button class="btn3d btn-green" style="width:100%;justify-content:center;margin-top:16px;" onclick="completeCheckout(${subtotal}, ${deliveryFee})">✅ تأكيد وإرسال الطلب</button>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px;">
+        <button class="btn3d btn-green" style="justify-content:center;" onclick="completeCheckout(${subtotal}, ${deliveryFee})">✅ تأكيد وإرسال</button>
+        <button class="btn3d btn-gold" style="justify-content:center;background:linear-gradient(135deg,#16a34a,#15803d);" onclick="openCartWhatsAppModal('${CART_SELECTED_CITY}', ${subtotal}, ${deliveryFee})">${WA_ICON_SVG} طلب سريع عن طريق واتساب</button>
+      </div>
     </div></div>`;
 }
 
 async function completeCheckout(subtotal, deliveryFee) {
+  const selectedItems = CART.filter(c => c.selected !== false);
+  if (!selectedItems.length) return show3DAlert("تنبيه", "يرجى تحديد منتج واحد على الأقل من السلة.", "warning");
   if (!CURRENT_USER) {
     closeAppModal();
-    await show3DAlert("تسجيل الدخول مطلوب", "لا يمكن للزائر إتمام عملية الشراء دون تسجيل الدخول أو إنشاء حساب جديد.", "warning");
+    await show3DAlert("تسجيل الدخول مطلوب", "لا يمكن للزائر إتمام عملية الشراء عبر الموقع دون تسجيل الدخول، أو يمكنك استخدام زر (طلب سريع عن طريق واتساب) بدون تسجيل.", "warning");
     openRegisterModal();
     return;
   }
@@ -632,6 +677,7 @@ async function completeCheckout(subtotal, deliveryFee) {
     if (!f) return show3DAlert("إثبات الدفع مطلوب", "يرجى رفع صورة إثبات الدفع لطريقة كليك (Cliq).", "warning");
     proofImg = await readFileAsDataURL(f);
   }
+  const city = document.getElementById("chk-city")?.value || CART_SELECTED_CITY || CURRENT_USER.city;
   const ord = {
     id: "ORD-" + Math.floor(100000 + Math.random() * 900000),
     trackingNumber: "TRK-" + Math.floor(1000000 + Math.random() * 9000000),
@@ -639,8 +685,8 @@ async function completeCheckout(subtotal, deliveryFee) {
     customerName: CURRENT_USER.name,
     customerPhone: CURRENT_USER.phone,
     country: CURRENT_USER.country,
-    city: CURRENT_USER.city,
-    items: JSON.parse(JSON.stringify(CART)),
+    city,
+    items: JSON.parse(JSON.stringify(selectedItems)),
     subtotal,
     deliveryFee,
     paymentMethod: payMethod,
@@ -652,13 +698,13 @@ async function completeCheckout(subtotal, deliveryFee) {
     createdAt: new Date().toISOString()
   };
   // Deduct stock
-  CART.forEach(ci => {
+  selectedItems.forEach(ci => {
     const pr = ACTIVE_STORE.products.find(x => x.id === ci.productId);
     if (pr && pr.stock > 0) pr.stock = Math.max(0, pr.stock - ci.qty);
   });
   ACTIVE_STORE.orders.unshift(ord);
-  CART = [];
-  document.getElementById("cart-count").textContent = "0";
+  CART = CART.filter(c => c.selected === false);
+  document.getElementById("cart-count").textContent = String(CART.length);
   await saveState(ACTIVE_STORE);
   closeAppModal();
   show3DAlert("تم إرسال الطلب بنجاح!", `رقم الطلب: ${ord.id}\nرقم التتبع: ${ord.trackingNumber}`, "success");
@@ -836,44 +882,154 @@ function renderFooterContacts() {
   if (!el || !ACTIVE_STORE) return;
   el.innerHTML = `
     <a href="tel:${ACTIVE_STORE.phone}" class="btn3d btn-blue" style="text-decoration:none;padding:7px 14px;">📞 هاتف: ${ACTIVE_STORE.phone}</a>
-    <a href="https://wa.me/${ACTIVE_STORE.whatsapp}" target="_blank" class="btn3d btn-green" style="text-decoration:none;padding:7px 14px;">💬 واتساب: ${ACTIVE_STORE.whatsapp}</a>
+    <a href="https://wa.me/${ACTIVE_STORE.whatsapp}" target="_blank" class="btn3d btn-green" style="text-decoration:none;padding:7px 14px;">${WA_ICON_SVG} واتساب: ${ACTIVE_STORE.whatsapp}</a>
     <a href="mailto:${ACTIVE_STORE.email}" class="btn3d btn-purple" style="text-decoration:none;padding:7px 14px;">✉️ البريد: ${ACTIVE_STORE.email}</a>
     <span class="btn3d btn-slate" style="cursor:default;padding:7px 14px;">📍 ${ACTIVE_STORE.address}</span>
     <span class="btn3d btn-slate" style="cursor:default;padding:7px 14px;">⏰ ${ACTIVE_STORE.hours}</span>
   `;
 }
 
+function updateQuickWaTotal(unitPrice) {
+  const qty = Number(document.getElementById("qwa-qty")?.value || 1);
+  const city = document.getElementById("qwa-city")?.value || "";
+  const fee = Number((ACTIVE_STORE.deliveryFees || {})[city] ?? 3);
+  const sub = unitPrice * qty;
+  const box = document.getElementById("qwa-total-box");
+  if (box) {
+    box.innerHTML = `المنتجات: <strong>${formatPrice(sub, CURRENT_LANG)}</strong> | التوصيل (${city}): <strong>${formatPrice(fee, CURRENT_LANG)}</strong><br><span style="color:var(--green);font-size:16px;">الإجمالي الكلي: <strong>${formatPrice(sub + fee, CURRENT_LANG)}</strong></span>`;
+  }
+}
+
 function openQuickWhatsAppModal(pid) {
   const p = ACTIVE_STORE.products.find(x => x.id === pid);
   if (!p) return;
   const nums = (ACTIVE_STORE.whatsappOrderNumbers && ACTIVE_STORE.whatsappOrderNumbers.length) ? ACTIVE_STORE.whatsappOrderNumbers : [ACTIVE_STORE.whatsapp || "962787774183"];
-  const price = (p.discountPrice && Number(p.discountPrice) < Number(p.price)) ? p.discountPrice : p.price;
+  const price = Number((p.discountPrice && Number(p.discountPrice) < Number(p.price)) ? p.discountPrice : p.price);
+  const cities = Object.keys(ACTIVE_STORE.deliveryFees || { "عمان": 3 });
+  const defCity = (CURRENT_USER && cities.includes(CURRENT_USER.city)) ? CURRENT_USER.city : cities[0];
   const root = document.getElementById("app-modal-root");
   root.innerHTML = `
-    <div class="modal-overlay"><div class="modal-box" style="max-width:440px;">
-      <h3 style="color:var(--green);margin-top:0;">💬 طلب سريع عبر WhatsApp</h3>
-      <p><strong>المنتج:</strong> ${p.nameAr} (${p.id})<br><strong>السعر:</strong> ${formatPrice(price, CURRENT_LANG)}</p>
-      <label>الكمية المطلوبة</label>
-      <input type="number" id="qwa-qty" value="1" min="1" />
+    <div class="modal-overlay"><div class="modal-box" style="max-width:460px;">
+      <h3 style="color:var(--green);margin-top:0;display:flex;align-items:center;gap:8px;">${WA_ICON_SVG} طلب سريع عبر WhatsApp (بدون تسجيل)</h3>
+      <p><strong>المنتج:</strong> ${p.nameAr} (${p.id})<br><strong>سعر الوحدة:</strong> ${formatPrice(price, CURRENT_LANG)}</p>
+      <div class="grid2">
+        <div><label>الكمية المطلوبة</label><input type="number" id="qwa-qty" value="1" min="1" oninput="updateQuickWaTotal(${price})" /></div>
+        <div><label>المحافظة / المدينة *</label>
+          <select id="qwa-city" onchange="updateQuickWaTotal(${price})">
+            ${cities.map(ct => `<option value="${ct}" ${ct===defCity?"selected":""}>${ct} (${ACTIVE_STORE.deliveryFees[ct]} د.أ)</option>`).join("")}
+          </select>
+        </div>
+      </div>
+      <div id="qwa-total-box" style="margin-top:10px;padding:10px;background:#020617;border-radius:10px;border:1px solid var(--border);"></div>
+      <div class="grid2">
+        <div><label>الاسم (اختياري)</label><input id="qwa-name" value="${CURRENT_USER?.name || ""}" placeholder="اسمك الكامل" /></div>
+        <div><label>رقم الهاتف (اختياري)</label><input id="qwa-phone" value="${CURRENT_USER?.phone || ""}" placeholder="07XXXXXXXX" /></div>
+      </div>
       <label>اختر رقم الواتساب للتواصل</label>
       <select id="qwa-num">${nums.map((n,i)=>`<option value="${n}">رقم واتساب #${i+1}: ${n}</option>`).join("")}</select>
-      <label>ملاحظات / العنوان (اختياري)</label>
-      <input id="qwa-note" placeholder="اسمك أو عنوانك..." />
+      <label>العنوان التفصيلي / ملاحظات (اختياري)</label>
+      <input id="qwa-note" placeholder="المنطقة، الشارع، أو أي ملاحظة..." />
       <div style="display:flex;gap:10px;margin-top:14px;">
-        <button class="btn3d btn-green" style="flex:1;justify-content:center;" onclick="sendQuickWhatsApp('${p.id}')">📲 إرسال الطلب عبر WhatsApp</button>
+        <button class="btn3d btn-green" style="flex:1;justify-content:center;" onclick="sendQuickWhatsApp('${p.id}')">${WA_ICON_SVG} إرسال الطلب عبر WhatsApp</button>
         <button class="btn3d btn-red" onclick="closeAppModal()">إلغاء</button>
+      </div>
+    </div></div>`;
+  updateQuickWaTotal(price);
+}
+
+async function sendQuickWhatsApp(pid) {
+  const p = ACTIVE_STORE.products.find(x => x.id === pid);
+  if (!p) return;
+  const qty = Math.max(1, Number(document.getElementById("qwa-qty").value || 1));
+  const city = document.getElementById("qwa-city").value || "عمان";
+  const deliveryFee = Number((ACTIVE_STORE.deliveryFees || {})[city] ?? 3);
+  const num = (document.getElementById("qwa-num").value || "962787774183").replace(/[^0-9]/g, "");
+  const cName = document.getElementById("qwa-name").value.trim() || "عميل واتساب";
+  const cPhone = document.getElementById("qwa-phone").value.trim();
+  const note = document.getElementById("qwa-note").value.trim();
+  const price = Number((p.discountPrice && Number(p.discountPrice) < Number(p.price)) ? p.discountPrice : p.price);
+  const subtotal = price * qty;
+  const total = subtotal + deliveryFee;
+
+  ACTIVE_STORE.whatsappOrders = ACTIVE_STORE.whatsappOrders || [];
+  const waOrd = {
+    id: "WA-" + Math.floor(100000 + Math.random() * 900000),
+    createdAt: new Date().toISOString(),
+    customerName: cName,
+    customerPhone: cPhone,
+    city,
+    deliveryFee,
+    items: [{ productId: p.id, nameAr: p.nameAr, price, qty, variant: "" }],
+    subtotal,
+    total,
+    note,
+    status: "pending"
+  };
+  ACTIVE_STORE.whatsappOrders.unshift(waOrd);
+  await saveState(ACTIVE_STORE);
+
+  const msg = `مرحباً ${ACTIVE_STORE.nameAr}، طلب سريع (${waOrd.id}):%0A• العميل: ${encodeURIComponent(cName)}${cPhone ? "%0A• الهاتف: " + encodeURIComponent(cPhone) : ""}%0A• المحافظة/المدينة: ${encodeURIComponent(city)}%0A• المنتج: ${encodeURIComponent(p.nameAr)} (${p.id})%0A• السعر للوحدة: ${price.toFixed(2)} د.أ%0A• الكمية: ${qty}%0A• قيمة التوصيل: ${deliveryFee.toFixed(2)} د.أ%0A• الإجمالي الكلي: ${total.toFixed(2)} د.أ${note ? "%0A• ملاحظات: " + encodeURIComponent(note) : ""}`;
+  closeAppModal();
+  window.location.href = `https://wa.me/${num}?text=${msg}`;
+}
+
+function openCartWhatsAppModal(city, subtotal, deliveryFee) {
+  const selectedItems = CART.filter(c => c.selected !== false);
+  if (!selectedItems.length) return show3DAlert("تنبيه", "يرجى تحديد منتج واحد على الأقل من السلة.", "warning");
+  const nums = (ACTIVE_STORE.whatsappOrderNumbers && ACTIVE_STORE.whatsappOrderNumbers.length) ? ACTIVE_STORE.whatsappOrderNumbers : [ACTIVE_STORE.whatsapp || "962787774183"];
+  const total = subtotal + deliveryFee;
+  const root = document.getElementById("app-modal-root");
+  root.innerHTML = `
+    <div class="modal-overlay"><div class="modal-box" style="max-width:480px;">
+      <h3 style="color:var(--green);margin-top:0;display:flex;align-items:center;gap:8px;">${WA_ICON_SVG} إتمام طلب السلة عبر WhatsApp (بدون تسجيل)</h3>
+      <p><strong>عدد المنتجات المحددة:</strong> ${selectedItems.length} | <strong>المدينة:</strong> ${city}<br>
+      <strong>المجموع الفرعي:</strong> ${formatPrice(subtotal, CURRENT_LANG)} | <strong>التوصيل:</strong> ${formatPrice(deliveryFee, CURRENT_LANG)}<br>
+      <span style="color:var(--green);font-size:17px;"><strong>الإجمالي الكلي: ${formatPrice(total, CURRENT_LANG)}</strong></span></p>
+      <div class="grid2">
+        <div><label>الاسم (اختياري)</label><input id="cwa-name" value="${CURRENT_USER?.name || ""}" placeholder="اسمك الكامل" /></div>
+        <div><label>رقم الهاتف (اختياري)</label><input id="cwa-phone" value="${CURRENT_USER?.phone || ""}" placeholder="07XXXXXXXX" /></div>
+      </div>
+      <label>اختر رقم الواتساب للتواصل</label>
+      <select id="cwa-num">${nums.map((n,i)=>`<option value="${n}">رقم واتساب #${i+1}: ${n}</option>`).join("")}</select>
+      <label>العنوان التفصيلي / ملاحظات (اختياري)</label>
+      <input id="cwa-note" placeholder="العنوان التفصيلي أو أي ملاحظة..." />
+      <div style="display:flex;gap:10px;margin-top:14px;">
+        <button class="btn3d btn-green" style="flex:1;justify-content:center;" onclick="sendCartWhatsApp('${city}', ${subtotal}, ${deliveryFee})">${WA_ICON_SVG} إرسال الطلب عبر WhatsApp</button>
+        <button class="btn3d btn-slate" onclick="openCartModal()">رجوع للسلة</button>
       </div>
     </div></div>`;
 }
 
-function sendQuickWhatsApp(pid) {
-  const p = ACTIVE_STORE.products.find(x => x.id === pid);
-  if (!p) return;
-  const qty = Number(document.getElementById("qwa-qty").value || 1);
-  const num = (document.getElementById("qwa-num").value || "962787774183").replace(/[^0-9]/g, "");
-  const note = document.getElementById("qwa-note").value.trim();
-  const price = (p.discountPrice && Number(p.discountPrice) < Number(p.price)) ? p.discountPrice : p.price;
-  const msg = `مرحباً ${ACTIVE_STORE.nameAr}، أرغب بطلب سريع:%0A• المنتج: ${p.nameAr} (${p.id})%0A• السعر للوحدة: ${price} د.أ%0A• الكمية: ${qty}%0A• الإجمالي: ${(price*qty).toFixed(2)} د.أ${note ? "%0A• ملاحظات: " + encodeURIComponent(note) : ""}`;
+async function sendCartWhatsApp(city, subtotal, deliveryFee) {
+  const selectedItems = CART.filter(c => c.selected !== false);
+  if (!selectedItems.length) return;
+  const num = (document.getElementById("cwa-num").value || "962787774183").replace(/[^0-9]/g, "");
+  const cName = document.getElementById("cwa-name").value.trim() || "عميل واتساب";
+  const cPhone = document.getElementById("cwa-phone").value.trim();
+  const note = document.getElementById("cwa-note").value.trim();
+  const total = subtotal + deliveryFee;
+
+  ACTIVE_STORE.whatsappOrders = ACTIVE_STORE.whatsappOrders || [];
+  const waOrd = {
+    id: "WA-" + Math.floor(100000 + Math.random() * 900000),
+    createdAt: new Date().toISOString(),
+    customerName: cName,
+    customerPhone: cPhone,
+    city,
+    deliveryFee,
+    items: JSON.parse(JSON.stringify(selectedItems)),
+    subtotal,
+    total,
+    note,
+    status: "pending"
+  };
+  ACTIVE_STORE.whatsappOrders.unshift(waOrd);
+  CART = CART.filter(c => c.selected === false);
+  document.getElementById("cart-count").textContent = String(CART.length);
+  await saveState(ACTIVE_STORE);
+
+  const itemsText = selectedItems.map(i => `• ${i.nameAr}${i.variant ? " ("+i.variant+")" : ""} × ${i.qty} = ${(Number(i.price)*Number(i.qty)).toFixed(2)} د.أ`).join("%0A");
+  const msg = `مرحباً ${ACTIVE_STORE.nameAr}، طلب سلة سريع (${waOrd.id}):%0A• العميل: ${encodeURIComponent(cName)}${cPhone ? "%0A• الهاتف: " + encodeURIComponent(cPhone) : ""}%0A• المحافظة/المدينة: ${encodeURIComponent(city)}%0A${encodeURIComponent(itemsText).replace(/%250A/g, "%0A")}%0A• المجموع الفرعي: ${subtotal.toFixed(2)} د.أ%0A• التوصيل: ${deliveryFee.toFixed(2)} د.أ%0A• الإجمالي الكلي: ${total.toFixed(2)} د.أ${note ? "%0A• ملاحظات: " + encodeURIComponent(note) : ""}`;
   closeAppModal();
   window.location.href = `https://wa.me/${num}?text=${msg}`;
 }

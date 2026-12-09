@@ -24,8 +24,9 @@ const DASH_BUTTONS = [
   { id: "delivery", icon: "🗺️", labelAr: "التوصيل والمدن", labelEn: "Delivery Fees" },
   { id: "invoices", icon: "🖨️", labelAr: "الفواتير والنماذج (25+)", labelEn: "Invoices" },
   { id: "ai_assistant", icon: "🤖", labelAr: "المساعد الذكي", labelEn: "AI Assistant" },
-  { id: "review_approvals", icon: "⭐", labelAr: "مراجعة موافقة التقييمات", labelEn: "Review Approvals" },
-  { id: "whatsapp_orders", icon: "💬", labelAr: "طلب عن طريق WhatsApp", labelEn: "WhatsApp Orders" },
+  { id: "review_approvals", icon: "⭐", labelAr: "التقييمات", labelEn: "Reviews" },
+  { id: "whatsapp_orders", icon: WA_ICON_SVG, labelAr: "طلب عن طريق WhatsApp", labelEn: "WhatsApp Settings" },
+  { id: "whatsapp_order_mgmt", icon: WA_ICON_SVG, labelAr: "WhatsApp Order", labelEn: "WhatsApp Order" },
   { id: "my_ads", icon: "📢", labelAr: "إعلاناتي وأرباحها", labelEn: "My Ads" }
 ];
 
@@ -494,15 +495,17 @@ function renderDashTabContent() {
     case "review_approvals": {
       const pendingRevs = [];
       const negativeRevs = [];
+      const allRevs = [];
       ACTIVE_STORE.products.forEach((p, pIdx) => {
         (p.reviews || []).forEach((r, rIdx) => {
           const item = { pIdx, rIdx, prodName: p.nameAr, ...r };
+          allRevs.push(item);
           if (!r.approved) pendingRevs.push(item);
           if (r.rating <= 3) negativeRevs.push(item);
         });
       });
       box.innerHTML = `
-        <h3 style="margin-top:0;color:var(--gold);">⭐ مراجعة موافقة التقييمات</h3>
+        <h3 style="margin-top:0;color:var(--gold);">⭐ التقييمات</h3>
         <h4>القسم الأول: التقييمات التي بحاجة للموافقة للنشر</h4>
         <table><thead><tr><th>المنتج</th><th>العميل</th><th>التقييم</th><th>إجراءات</th></tr></thead>
         <tbody>${pendingRevs.map(r=>`<tr>
@@ -513,25 +516,73 @@ function renderDashTabContent() {
             <button class="btn3d btn-red" style="padding:4px 9px;" onclick="decideReview(${r.pIdx},${r.rIdx},'reject')">❌ رفض</button>
           </td>
         </tr>`).join("") || '<tr><td colspan="4">لا توجد تقييمات معلقة</td></tr>'}</tbody></table>
+
         <h4 style="margin-top:20px;color:var(--red);">القسم الثاني: التقييمات السلبية ومتابعة العملاء</h4>
         <table><thead><tr><th>المنتج</th><th>العميل</th><th>التقييم</th><th>التعليق</th><th>حل المشكلة</th></tr></thead>
         <tbody>${negativeRevs.map(r=>`<tr>
           <td>${r.prodName}</td><td>${r.userName}</td><td>${"⭐".repeat(r.rating)}</td><td>${r.comment}</td>
-          <td><button class="btn3d btn-green" style="padding:4px 10px;" onclick="contactReviewCustomer('${r.userId}','${r.prodName}')">💬 تواصل مع العميل لحل المشكلة</button></td>
-        </tr>`).join("") || '<tr><td colspan="5">لا توجد تقييمات سلبية</td></tr>'}</tbody></table>`;
+          <td><button class="btn3d btn-green" style="padding:4px 10px;" onclick="contactReviewCustomer('${r.userId}','${r.prodName}')">${WA_ICON_SVG} تواصل مع العميل لحل المشكلة</button></td>
+        </tr>`).join("") || '<tr><td colspan="5">لا توجد تقييمات سلبية</td></tr>'}</tbody></table>
+
+        <h4 style="margin-top:20px;color:var(--accent);">القسم الثالث: كل التقييمات (${allRevs.length})</h4>
+        <table><thead><tr><th>المنتج</th><th>العميل</th><th>التقييم</th><th>التعليق</th><th>الحالة</th><th>إجراءات</th></tr></thead>
+        <tbody>${allRevs.map(r=>`<tr>
+          <td>${r.prodName}</td><td>${r.userName}</td><td>${"⭐".repeat(r.rating)}</td><td>${r.comment}</td>
+          <td>${r.approved ? "✅ منشور" : "⏳ معلق"}</td>
+          <td style="display:flex;gap:5px;flex-wrap:wrap;">
+            <button class="btn3d btn-gold" style="padding:4px 9px;" onclick="openEditReviewModal(${r.pIdx},${r.rIdx})">✏️ تعديل</button>
+            <button class="btn3d btn-red" style="padding:4px 9px;" onclick="deleteReview(${r.pIdx},${r.rIdx})">🗑️ حذف</button>
+          </td>
+        </tr>`).join("") || '<tr><td colspan="6">لا توجد تقييمات</td></tr>'}</tbody></table>`;
       break;
     }
     case "whatsapp_orders": {
       const nums = ACTIVE_STORE.whatsappOrderNumbers || ["962787774183"];
       box.innerHTML = `
-        <h3 style="margin-top:0;color:var(--green);">💬 إدارة أرقام الطلب السريع عبر WhatsApp</h3>
+        <h3 style="margin-top:0;color:var(--green);display:flex;align-items:center;gap:8px;">${WA_ICON_SVG} إدارة أرقام الطلب السريع عبر WhatsApp</h3>
         <p style="color:var(--muted);font-size:13px;">أضف رقماً أو أكثر لاستقبال طلبات الزبائن السريعة مباشرة بدون تسجيل في المتجر.</p>
         <div style="display:flex;gap:8px;max-width:420px;">
           <input id="wa-new-num" placeholder="مثال: 962787774183" style="margin:0;" />
-          <button class="btn3d btn-green" onclick="addWhatsappOrderNum()">➕ إضافة رقم</button>
+          <button class="btn3d btn-green" onclick="addWhatsappOrderNum()">${WA_ICON_SVG} ➕ إضافة رقم</button>
         </div>
         <table style="margin-top:12px;"><thead><tr><th>رقم الواتساب</th><th>حذف</th></tr></thead>
         <tbody>${nums.map((n,i)=>`<tr><td>${n}</td><td><button class="btn3d btn-red" style="padding:4px 10px;" onclick="ACTIVE_STORE.whatsappOrderNumbers.splice(${i},1);saveState(ACTIVE_STORE);renderDashTabContent();">🗑️ حذف</button></td></tr>`).join("")}</tbody></table>`;
+      break;
+    }
+    case "whatsapp_order_mgmt": {
+      const waList = ACTIVE_STORE.whatsappOrders || [];
+      const pendingWa = waList.filter(o => o.status === "pending");
+      const confirmedWa = waList.filter(o => o.status === "confirmed");
+      box.innerHTML = `
+        <h3 style="margin-top:0;color:var(--green);display:flex;align-items:center;gap:8px;">${WA_ICON_SVG} WhatsApp Order — إدارة طلبات الواتساب</h3>
+        <h4>القسم الأول: الطلبات التي تم طلبها عن طريق WhatsApp (${pendingWa.length})</h4>
+        <table><thead><tr><th>رقم الطلب</th><th>العميل</th><th>المدينة</th><th>المنتجات</th><th>التوصيل</th><th>الإجمالي</th><th>إجراءات</th></tr></thead>
+        <tbody>${pendingWa.map(o=>`<tr>
+          <td><strong>${o.id}</strong><br><small>${new Date(o.createdAt).toLocaleDateString("ar-JO")}</small></td>
+          <td>${o.customerName}${o.customerPhone ? "<br><small>"+o.customerPhone+"</small>" : ""}</td>
+          <td>${o.city}</td>
+          <td>${o.items.map(i=>`${i.nameAr} × ${i.qty}`).join("<br>")}</td>
+          <td>${Number(o.deliveryFee||0).toFixed(2)} د.أ</td>
+          <td><strong>${Number(o.total||0).toFixed(2)} د.أ</strong></td>
+          <td style="display:flex;gap:5px;flex-wrap:wrap;">
+            <button class="btn3d btn-green" style="padding:4px 9px;" onclick="confirmWaOrder('${o.id}')">✅ تأكيد</button>
+            <button class="btn3d btn-red" style="padding:4px 9px;" onclick="cancelWaOrder('${o.id}')">❌ إلغاء</button>
+          </td>
+        </tr>`).join("") || '<tr><td colspan="7">لا توجد طلبات واتساب جديدة</td></tr>'}</tbody></table>
+
+        <h4 style="margin-top:22px;color:var(--gold);">القسم الثاني: الطلبات المؤكدة (${confirmedWa.length})</h4>
+        <table><thead><tr><th>رقم الطلب</th><th>العميل</th><th>المدينة</th><th>المنتجات</th><th>الإجمالي</th><th>إجراءات</th></tr></thead>
+        <tbody>${confirmedWa.map(o=>`<tr>
+          <td><strong>${o.id}</strong></td>
+          <td>${o.customerName}${o.customerPhone ? "<br><small>"+o.customerPhone+"</small>" : ""}</td>
+          <td>${o.city}</td>
+          <td>${o.items.map(i=>`${i.nameAr} × ${i.qty}`).join("<br>")}</td>
+          <td><strong>${Number(o.total||0).toFixed(2)} د.أ</strong></td>
+          <td style="display:flex;gap:5px;flex-wrap:wrap;">
+            <button class="btn3d btn-green" style="padding:4px 10px;" onclick="deliverWaOrder('${o.id}')">💰 تأكيد الاستلام</button>
+            <button class="btn3d btn-blue" style="padding:4px 10px;" onclick="printWaOrder('${o.id}')">🖨️ طباعة</button>
+          </td>
+        </tr>`).join("") || '<tr><td colspan="6">لا توجد طلبات مؤكدة حالياً</td></tr>'}</tbody></table>`;
       break;
     }
     case "delivery": {
@@ -1460,4 +1511,127 @@ async function addWhatsappOrderNum() {
   ACTIVE_STORE.whatsappOrderNumbers.push(num);
   await saveState(ACTIVE_STORE);
   renderDashTabContent();
+}
+
+function openEditReviewModal(pIdx, rIdx) {
+  const p = ACTIVE_STORE.products[pIdx];
+  const r = p.reviews[rIdx];
+  document.getElementById("app-modal-root").innerHTML = `
+    <div class="modal-overlay"><div class="modal-box" style="max-width:440px;">
+      <h3 style="margin-top:0;color:var(--gold);">✏️ تعديل التقييم (${p.nameAr})</h3>
+      <label>اسم العميل</label>
+      <input id="er-name" value="${r.userName}" />
+      <label>التقييم (1 إلى 5)</label>
+      <input type="number" id="er-rating" min="1" max="5" value="${r.rating}" />
+      <label>التعليق</label>
+      <textarea id="er-comment" rows="3">${r.comment}</textarea>
+      <label>حالة النشر</label>
+      <select id="er-approved">
+        <option value="true" ${r.approved?"selected":""}>منشور</option>
+        <option value="false" ${!r.approved?"selected":""}>معلق</option>
+      </select>
+      <div style="display:flex;gap:10px;margin-top:14px;">
+        <button class="btn3d btn-green" onclick="saveEditedReview(${pIdx}, ${rIdx})">💾 حفظ</button>
+        <button class="btn3d btn-red" onclick="closeAppModal()">إلغاء</button>
+      </div>
+    </div></div>`;
+}
+
+async function saveEditedReview(pIdx, rIdx) {
+  const r = ACTIVE_STORE.products[pIdx].reviews[rIdx];
+  r.userName = document.getElementById("er-name").value.trim() || r.userName;
+  r.rating = Math.min(5, Math.max(1, Number(document.getElementById("er-rating").value || 5)));
+  r.comment = document.getElementById("er-comment").value.trim();
+  r.approved = document.getElementById("er-approved").value === "true";
+  await saveState(ACTIVE_STORE);
+  closeAppModal();
+  renderStoreProducts();
+  renderDashTabContent();
+  show3DAlert("تم التعديل", "تم حفظ تعديل التقييم بنجاح.", "success");
+}
+
+async function deleteReview(pIdx, rIdx) {
+  ACTIVE_STORE.products[pIdx].reviews.splice(rIdx, 1);
+  await saveState(ACTIVE_STORE);
+  renderStoreProducts();
+  renderDashTabContent();
+  show3DAlert("تم الحذف", "تم حذف التقييم بنجاح.", "info");
+}
+
+async function confirmWaOrder(id) {
+  const o = (ACTIVE_STORE.whatsappOrders || []).find(x => x.id === id);
+  if (!o) return;
+  o.status = "confirmed";
+  await saveState(ACTIVE_STORE);
+  renderDashTabContent();
+  show3DAlert("تم التأكيد", "تم تأكيد طلب الواتساب ونقله إلى قسم الطلبات المؤكدة.", "success");
+}
+
+async function cancelWaOrder(id) {
+  const o = (ACTIVE_STORE.whatsappOrders || []).find(x => x.id === id);
+  if (!o) return;
+  o.status = "cancelled";
+  await saveState(ACTIVE_STORE);
+  renderDashTabContent();
+  show3DAlert("تم الإلغاء", "تم إلغاء طلب الواتساب.", "info");
+}
+
+async function deliverWaOrder(id) {
+  const o = (ACTIVE_STORE.whatsappOrders || []).find(x => x.id === id);
+  if (!o) return;
+  o.status = "delivered";
+  o.deliveredAt = new Date().toISOString();
+
+  // Deduct stock from inventory
+  (o.items || []).forEach(ci => {
+    const p = ACTIVE_STORE.products.find(x => x.id === ci.productId);
+    if (p) p.stock = Math.max(0, Number(p.stock || 0) - Number(ci.qty || 1));
+  });
+
+  // Transfer to Sales Orders & Reports
+  ACTIVE_STORE.orders = ACTIVE_STORE.orders || [];
+  ACTIVE_STORE.orders.unshift({
+    id: o.id,
+    trackingNumber: "TRK-WA-" + Math.floor(100000 + Math.random() * 900000),
+    customerId: "WA-GUEST",
+    customerName: o.customerName,
+    customerPhone: o.customerPhone || "-",
+    country: "الأردن",
+    city: o.city,
+    items: JSON.parse(JSON.stringify(o.items)),
+    subtotal: Number(o.subtotal || 0),
+    deliveryFee: Number(o.deliveryFee || 0),
+    paymentMethod: "whatsapp_cod",
+    paymentProof: "",
+    paymentConfirmed: true,
+    status: "delivered",
+    source: "whatsapp",
+    createdAt: o.createdAt,
+    deliveredAt: o.deliveredAt
+  });
+
+  await saveState(ACTIVE_STORE);
+  renderStoreProducts();
+  renderDashTabContent();
+  show3DAlert("تم تأكيد الاستلام والتحصيل", "تم تأكيد استلام الطلب وتحصيل ثمنه وترحيله تلقائياً إلى تقارير المبيعات والجرد!", "success");
+}
+
+function printWaOrder(id) {
+  const o = (ACTIVE_STORE.whatsappOrders || []).find(x => x.id === id);
+  if (!o) return;
+  const tempOrd = {
+    id: o.id,
+    createdAt: o.createdAt,
+    customerName: o.customerName,
+    customerPhone: o.customerPhone || "-",
+    city: o.city,
+    items: o.items,
+    subtotal: o.subtotal,
+    deliveryFee: o.deliveryFee,
+    paymentMethod: "WhatsApp Order"
+  };
+  const exists = ACTIVE_STORE.orders.some(x => x.id === o.id);
+  if (!exists) ACTIVE_STORE.orders.unshift(tempOrd);
+  printOrderInvoice(o.id, "A4");
+  if (!exists) ACTIVE_STORE.orders.shift();
 }
