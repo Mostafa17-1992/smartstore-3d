@@ -1,0 +1,36 @@
+{
+  "name": "smartstore-owner-licensing-win",
+  "version": "1.0.0",
+  "description": "SmartStore 3D Owner Only Licensing & Store Generator Desktop App",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win nsis"
+  },
+  "build": {
+    "appId": "com.smartstore.owner.licensing.win",
+    "productName": "SmartStore التراخيص (للمالك)",
+    "directories": {
+      "output": "dist"
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "SmartStore التراخيص (للمالك)"
+    }
+  },
+  "devDependencies": {
+    "electron": "^31.0.0",
+    "electron-builder": "^24.13.3"
+  }
+}
