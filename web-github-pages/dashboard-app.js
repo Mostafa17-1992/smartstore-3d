@@ -24,6 +24,8 @@ const DASH_BUTTONS = [
   { id: "delivery", icon: "🗺️", labelAr: "التوصيل والمدن", labelEn: "Delivery Fees" },
   { id: "invoices", icon: "🖨️", labelAr: "الفواتير والنماذج (25+)", labelEn: "Invoices" },
   { id: "ai_assistant", icon: "🤖", labelAr: "المساعد الذكي", labelEn: "AI Assistant" },
+  { id: "review_approvals", icon: "⭐", labelAr: "مراجعة موافقة التقييمات", labelEn: "Review Approvals" },
+  { id: "whatsapp_orders", icon: "💬", labelAr: "طلب عن طريق WhatsApp", labelEn: "WhatsApp Orders" },
   { id: "my_ads", icon: "📢", labelAr: "إعلاناتي وأرباحها", labelEn: "My Ads" }
 ];
 
@@ -126,6 +128,9 @@ function renderDashTabContent() {
 
       box.innerHTML = `
         <h3 style="margin-top:0;color:var(--accent);">📦 إدارة المنتجات والمراجعات</h3>
+        <div style="margin-bottom:10px;padding:8px 12px;border-radius:10px;background:rgba(56,189,248,0.12);font-size:13px;">
+          📊 عدد المنتجات المسموح في باقتك: <strong>${ACTIVE_STORE.products.length} / ${Number(ACTIVE_STORE.maxProducts) < 0 ? "غير مقيد ♾️" : (ACTIVE_STORE.maxProducts || 240)}</strong>
+        </div>
         <div class="grid2">
           <div>
             <label>ID المنتج (تلقائي قابل للتعديل)</label><input id="p-id" value="PRD-${Math.floor(1000+Math.random()*9000)}" />
@@ -156,6 +161,10 @@ function renderDashTabContent() {
         </div>
         <div id="p-custom-hint" class="hidden" style="margin-top:10px;padding:10px;border:1px dashed var(--gold);border-radius:12px;color:var(--gold);font-size:13px;">
           🎨 <strong>منتج Customize:</strong> سيظهر زر "رفع تصميمك الخاص" للزبون في صفحة المنتج مع تلميح القياس المناسب (1000×1000px PNG/JPG).
+        </div>
+        <div class="grid2">
+          <div><label>تفاصيل المنتج (عربي)</label><textarea id="p-desc-ar" rows="2" placeholder="اكتب مواصفات وتفاصيل المنتج..."></textarea></div>
+          <div><label>تفاصيل المنتج (إنجليزي)</label><textarea id="p-desc-en" rows="2" placeholder="Product details in English..."></textarea></div>
         </div>
         <label>الكمية في المخزون</label><input id="p-stock" type="number" value="10" />
         <input type="hidden" id="p-edit-idx" value="-1" />
@@ -276,7 +285,7 @@ function renderDashTabContent() {
             <h4>التصنيفات</h4>
             <input id="new-cat-ar" placeholder="اسم التصنيف عربي" /><input id="new-cat-en" placeholder="اسم التصنيف إنجليزي" />
             <button class="btn3d btn-green" style="margin-top:8px;" onclick="addCategory()">➕ إضافة تصنيف</button>
-            <ul>${ACTIVE_STORE.categories.map(c => `<li>${c.nameAr} / ${c.nameEn}</li>`).join("")}</ul>
+            <ul style="list-style:none;padding:0;">${ACTIVE_STORE.categories.map((c, idx) => `<li style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid var(--border-col);"><span>${c.nameAr} / ${c.nameEn}</span><button class="btn3d btn-gold" style="padding:3px 10px;font-size:11px;" onclick="editCategoryModal(${idx})">✏️ تعديل</button></li>`).join("")}</ul>
           </div>
           <div>
             <h4>الدول المتاحة بالتسجيل (العربية مفعّلة افتراضياً)</h4>
@@ -440,9 +449,9 @@ function renderDashTabContent() {
         <h3 style="margin-top:0;color:var(--gold);">💎 خطط الاشتراك وتجديد الترخيص</h3>
         <p>للتواصل المباشر: <strong>هاتف وواتساب: 962787774183</strong> | الإيميلات المعتمدة: <code>moshaxana@gmail.com</code> , <code>ps4.amercan@gmail.com</code></p>
         <div class="grid2">
-          <div class="glass3d"><h4>🥈 النسخة الفضية (30 يوم)</h4><strong style="font-size:22px;color:var(--accent);">10 دينار</strong><br><button class="btn3d btn-blue" style="margin-top:10px;" onclick="openSubForm('silver','النسخة الفضية',10,30)">اختيار الفضية</button></div>
-          <div class="glass3d"><h4>🥇 النسخة الذهبية (90 يوم)</h4><strong style="font-size:22px;color:var(--gold);">25 دينار</strong><br><button class="btn3d btn-gold" style="margin-top:10px;" onclick="openSubForm('gold','النسخة الذهبية',25,90)">اختيار الذهبية</button></div>
-          <div class="glass3d" style="border-color:var(--green);"><h4>👑 النسخة البرو (395 يوم)</h4><strong style="font-size:22px;color:var(--green);">75 دينار (فترة محدودة)</strong><br><small style="color:var(--green);">🎁 تحصل على شهر مجاناً بالإضافة للخصم!</small><br><button class="btn3d btn-green" style="margin-top:10px;" onclick="openSubForm('pro','النسخة البرو',75,395)">اختيار البرو</button></div>
+          <div class="glass3d"><h4>🥈 النسخة الفضية (30 يوم)</h4><p style="margin:4px 0;color:var(--muted);">حتى <strong>40 منتج فقط</strong></p><strong style="font-size:22px;color:var(--accent);">10 دينار</strong><br><button class="btn3d btn-blue" style="margin-top:10px;" onclick="openSubForm('silver','النسخة الفضية',10,30)">اختيار الفضية</button></div>
+          <div class="glass3d"><h4>🥇 النسخة الذهبية (90 يوم)</h4><p style="margin:4px 0;color:var(--muted);">حتى <strong>120 منتج فقط</strong></p><strong style="font-size:22px;color:var(--gold);">25 دينار</strong><br><button class="btn3d btn-gold" style="margin-top:10px;" onclick="openSubForm('gold','النسخة الذهبية',25,90)">اختيار الذهبية</button></div>
+          <div class="glass3d" style="border-color:var(--green);"><h4>👑 النسخة البرو (395 يوم)</h4><p style="margin:4px 0;color:var(--muted);">حتى <strong>240 منتج فقط</strong></p><strong style="font-size:22px;color:var(--green);">75 دينار (فترة محدودة)</strong><br><small style="color:var(--green);">🎁 تحصل على شهر مجاناً بالإضافة للخصم!</small><br><button class="btn3d btn-green" style="margin-top:10px;" onclick="openSubForm('pro','النسخة البرو',75,395)">اختيار البرو</button></div>
         </div>
         <div id="sub-order-form" class="hidden" style="margin-top:16px;"></div>`;
       break;
@@ -457,11 +466,72 @@ function renderDashTabContent() {
     }
     case "payment_methods": {
       const pm = ACTIVE_STORE.paymentMethods;
+      if (!pm.list) pm.list = [
+        { id: "cod", nameAr: "الدفع عند الاستلام", nameEn: "Cash on Delivery", enabled: pm.cod !== false, requireProof: false },
+        { id: "visa", nameAr: "بطاقة Visa", nameEn: "Visa Card", enabled: pm.visa !== false, requireProof: false },
+        { id: "cliq", nameAr: "كليك | Cliq", nameEn: "Cliq", enabled: pm.cliq !== false, requireProof: true }
+      ];
       box.innerHTML = `
-        <h3 style="margin-top:0;color:var(--accent);">💳 تفعيل وإيقاف طرق الدفع</h3>
-        <label><input type="checkbox" style="width:auto;" ${pm.visa?"checked":""} onchange="ACTIVE_STORE.paymentMethods.visa=this.checked;saveState(ACTIVE_STORE);" /> بطاقة Visa</label>
-        <label><input type="checkbox" style="width:auto;" ${pm.cod?"checked":""} onchange="ACTIVE_STORE.paymentMethods.cod=this.checked;saveState(ACTIVE_STORE);" /> الدفع عند الاستلام (COD)</label>
-        <label><input type="checkbox" style="width:auto;" ${pm.cliq?"checked":""} onchange="ACTIVE_STORE.paymentMethods.cliq=this.checked;saveState(ACTIVE_STORE);" /> كليك | Cliq</label>`;
+        <h3 style="margin-top:0;color:var(--accent);">💳 إدارة طرق الدفع (إضافة / تعديل / حذف / تفعيل)</h3>
+        <div class="grid2">
+          <input id="pm-new-ar" placeholder="اسم طريقة الدفع (عربي)" />
+          <input id="pm-new-en" placeholder="اسم طريقة الدفع (إنجليزي)" />
+        </div>
+        <label style="display:inline-flex;align-items:center;gap:6px;"><input type="checkbox" id="pm-new-proof" style="width:auto;margin:0;" /> يتطلب رفع صورة إثبات دفع</label><br>
+        <button class="btn3d btn-green" style="margin-top:8px;" onclick="addPaymentMethod()">➕ إضافة طريقة دفع</button>
+        <table><thead><tr><th>الطريقة</th><th>تفعيل</th><th>إثبات دفع</th><th>إجراءات</th></tr></thead>
+        <tbody>${pm.list.map((m,i)=>`<tr>
+          <td>${m.nameAr} (${m.nameEn})</td>
+          <td><input type="checkbox" style="width:auto;" ${m.enabled?"checked":""} onchange="ACTIVE_STORE.paymentMethods.list[${i}].enabled=this.checked;syncLegacyPm();saveState(ACTIVE_STORE);" /></td>
+          <td>${m.requireProof?"نعم":"لا"}</td>
+          <td style="display:flex;gap:5px;">
+            <button class="btn3d btn-gold" style="padding:4px 9px;" onclick="editPaymentMethodModal(${i})">✏️ تعديل</button>
+            <button class="btn3d btn-red" style="padding:4px 9px;" onclick="deletePaymentMethod(${i})">🗑️ حذف</button>
+          </td>
+        </tr>`).join("")}</tbody></table>`;
+      break;
+    }
+    case "review_approvals": {
+      const pendingRevs = [];
+      const negativeRevs = [];
+      ACTIVE_STORE.products.forEach((p, pIdx) => {
+        (p.reviews || []).forEach((r, rIdx) => {
+          const item = { pIdx, rIdx, prodName: p.nameAr, ...r };
+          if (!r.approved) pendingRevs.push(item);
+          if (r.rating <= 3) negativeRevs.push(item);
+        });
+      });
+      box.innerHTML = `
+        <h3 style="margin-top:0;color:var(--gold);">⭐ مراجعة موافقة التقييمات</h3>
+        <h4>القسم الأول: التقييمات التي بحاجة للموافقة للنشر</h4>
+        <table><thead><tr><th>المنتج</th><th>العميل</th><th>التقييم</th><th>إجراءات</th></tr></thead>
+        <tbody>${pendingRevs.map(r=>`<tr>
+          <td>${r.prodName}</td><td>${r.userName}</td><td>${"⭐".repeat(r.rating)}</td>
+          <td style="display:flex;gap:5px;flex-wrap:wrap;">
+            <button class="btn3d btn-slate" style="padding:4px 9px;" onclick="previewReviewModal(${r.pIdx},${r.rIdx})">👁️ معاينة</button>
+            <button class="btn3d btn-green" style="padding:4px 9px;" onclick="decideReview(${r.pIdx},${r.rIdx},'approve')">✅ قبول</button>
+            <button class="btn3d btn-red" style="padding:4px 9px;" onclick="decideReview(${r.pIdx},${r.rIdx},'reject')">❌ رفض</button>
+          </td>
+        </tr>`).join("") || '<tr><td colspan="4">لا توجد تقييمات معلقة</td></tr>'}</tbody></table>
+        <h4 style="margin-top:20px;color:var(--red);">القسم الثاني: التقييمات السلبية ومتابعة العملاء</h4>
+        <table><thead><tr><th>المنتج</th><th>العميل</th><th>التقييم</th><th>التعليق</th><th>حل المشكلة</th></tr></thead>
+        <tbody>${negativeRevs.map(r=>`<tr>
+          <td>${r.prodName}</td><td>${r.userName}</td><td>${"⭐".repeat(r.rating)}</td><td>${r.comment}</td>
+          <td><button class="btn3d btn-green" style="padding:4px 10px;" onclick="contactReviewCustomer('${r.userId}','${r.prodName}')">💬 تواصل مع العميل لحل المشكلة</button></td>
+        </tr>`).join("") || '<tr><td colspan="5">لا توجد تقييمات سلبية</td></tr>'}</tbody></table>`;
+      break;
+    }
+    case "whatsapp_orders": {
+      const nums = ACTIVE_STORE.whatsappOrderNumbers || ["962787774183"];
+      box.innerHTML = `
+        <h3 style="margin-top:0;color:var(--green);">💬 إدارة أرقام الطلب السريع عبر WhatsApp</h3>
+        <p style="color:var(--muted);font-size:13px;">أضف رقماً أو أكثر لاستقبال طلبات الزبائن السريعة مباشرة بدون تسجيل في المتجر.</p>
+        <div style="display:flex;gap:8px;max-width:420px;">
+          <input id="wa-new-num" placeholder="مثال: 962787774183" style="margin:0;" />
+          <button class="btn3d btn-green" onclick="addWhatsappOrderNum()">➕ إضافة رقم</button>
+        </div>
+        <table style="margin-top:12px;"><thead><tr><th>رقم الواتساب</th><th>حذف</th></tr></thead>
+        <tbody>${nums.map((n,i)=>`<tr><td>${n}</td><td><button class="btn3d btn-red" style="padding:4px 10px;" onclick="ACTIVE_STORE.whatsappOrderNumbers.splice(${i},1);saveState(ACTIVE_STORE);renderDashTabContent();">🗑️ حذف</button></td></tr>`).join("")}</tbody></table>`;
       break;
     }
     case "delivery": {
@@ -1199,4 +1269,195 @@ function openPeriodReport(period) {
 function printFormattedReport(title, count, total, paper) {
   const isTh = paper === "80mm";
   printHTMLWindow(`<!DOCTYPE html><html dir="rtl" lang="ar"><head><meta charset="UTF-8"><style>@page{size:${isTh?"80mm auto":"A4"};margin:${isTh?"4mm":"15mm"};}body{font-family:Cairo,sans-serif;width:${isTh?"80mm":"210mm"};margin:0 auto;font-size:${isTh?"11px":"14px"};}</style></head><body><h2>${ACTIVE_STORE.nameAr}</h2><h3>${title}</h3><p>التاريخ: ${new Date().toLocaleString("ar-JO")}</p><p>الطلبات المسلمة: <strong>${count}</strong><br>إجمالي المبيعات: <strong>${total.toFixed(2)} د.أ</strong></p><hr><p style="font-size:11px;">حقوق الطباعة والنشر محفوظة للمهندس مصطفى الفحماوي | 962787774183</p></body></html>`);
+}
+
+
+async function saveProductAction() {
+  const idx = Number(document.getElementById("p-edit-idx").value);
+  const maxP = Number(ACTIVE_STORE.maxProducts ?? 240);
+  if (idx < 0 && maxP >= 0 && ACTIVE_STORE.products.length >= maxP) {
+    return show3DAlert("تم بلوغ الحد الأقصى", `باقة متجرك الحالية تسمح بحد أقصى (${maxP}) منتجاً فقط. يرجى ترقية الباقة لإضافة المزيد.`, "warning");
+  }
+  const vars = Array.from(document.querySelectorAll(".var-row")).map(r => ({
+    size: r.querySelector(".var-size").value.trim(),
+    color: r.querySelector(".var-color").value.trim(),
+    stock: Number(r.querySelector(".var-stock").value || 10)
+  })).filter(v => v.size || v.color);
+
+  const prod = {
+    id: document.getElementById("p-id").value.trim() || ("PRD-" + Math.floor(1000 + Math.random() * 9000)),
+    barcode: document.getElementById("p-bar").value.trim(),
+    nameAr: document.getElementById("p-ar").value.trim(),
+    nameEn: document.getElementById("p-en").value.trim() || document.getElementById("p-ar").value.trim(),
+    descAr: document.getElementById("p-desc-ar")?.value.trim() || "",
+    descEn: document.getElementById("p-desc-en")?.value.trim() || "",
+    categoryId: document.getElementById("p-cat").value,
+    price: Number(document.getElementById("p-price").value || 0),
+    discountPrice: Number(document.getElementById("p-dprice").value || 0),
+    discountOccasion: document.getElementById("p-docc").value.trim(),
+    discountEnd: document.getElementById("p-dend").value,
+    type: document.getElementById("p-type").value,
+    stock: Number(document.getElementById("p-stock").value || 0),
+    coverImage: "",
+    extraImages: [],
+    variants: vars,
+    reviews: []
+  };
+  if (!prod.nameAr) return show3DAlert("بيانات ناقصة", "يرجى إدخال اسم المنتج على الأقل.", "warning");
+  const cf = document.getElementById("p-cover").files[0];
+  if (cf) prod.coverImage = await compressImageFile(cf, 640, 0.72);
+  const ef = document.getElementById("p-extra").files;
+  for (let i = 0; i < Math.min(5, ef.length); i++) prod.extraImages.push(await compressImageFile(ef[i], 640, 0.70));
+
+  if (CURRENT_USER.role === "employee") {
+    ACTIVE_STORE.employeeRequests.unshift({ type: "product", staffName: CURRENT_USER.name, summary: `طلب نشر: ${prod.nameAr}`, payload: prod, status: "pending", gmReply: "" });
+    await saveState(ACTIVE_STORE);
+    return show3DAlert("تم الإرسال", "تم إرسال طلب نشر المنتج للمدير العام للموافقة!", "success");
+  }
+  if (idx >= 0) {
+    const prev = ACTIVE_STORE.products[idx];
+    ACTIVE_STORE.products[idx] = {
+      ...prev,
+      ...prod,
+      coverImage: prod.coverImage || prev.coverImage,
+      extraImages: prod.extraImages.length ? prod.extraImages : (prev.extraImages || []),
+      reviews: prev.reviews || []
+    };
+  } else {
+    ACTIVE_STORE.products.unshift(prod);
+  }
+  await saveState(ACTIVE_STORE);
+  renderStoreProducts();
+  renderDashTabContent();
+  show3DAlert("تم الحفظ", idx >= 0 ? "تم تعديل المنتج وتطبيق التعديلات بنجاح!" : "تم نشر المنتج الجديد بنجاح!", "success");
+}
+
+function editProductForm(idx) {
+  const p = ACTIVE_STORE.products[idx];
+  if (!p) return;
+  document.getElementById("p-edit-idx").value = idx;
+  document.getElementById("p-id").value = p.id;
+  document.getElementById("p-bar").value = p.barcode || "";
+  document.getElementById("p-ar").value = p.nameAr;
+  document.getElementById("p-en").value = p.nameEn;
+  if (document.getElementById("p-desc-ar")) document.getElementById("p-desc-ar").value = p.descAr || "";
+  if (document.getElementById("p-desc-en")) document.getElementById("p-desc-en").value = p.descEn || "";
+  document.getElementById("p-cat").value = p.categoryId || "";
+  document.getElementById("p-price").value = p.price;
+  document.getElementById("p-dprice").value = p.discountPrice || "";
+  document.getElementById("p-docc").value = p.discountOccasion || "";
+  document.getElementById("p-dend").value = p.discountEnd ? p.discountEnd.slice(0,16) : "";
+  document.getElementById("p-type").value = p.type || "standard";
+  document.getElementById("p-stock").value = p.stock;
+  const list = document.getElementById("p-variants-list");
+  if (list) list.innerHTML = "";
+  toggleProductTypePanels();
+  if (p.type === "multi" && (p.variants || []).length) {
+    if (list) list.innerHTML = "";
+    p.variants.forEach(v => addVariantRow(v.size, v.color, v.stock));
+  }
+  const btn = document.getElementById("p-save-btn");
+  if (btn) btn.textContent = "💾 حفظ التعديلات على المنتج";
+  document.getElementById("dash-content-area").scrollIntoView({ behavior: "smooth" });
+}
+
+function editCategoryModal(idx) {
+  const c = ACTIVE_STORE.categories[idx];
+  if (!c) return;
+  const root = document.getElementById("app-modal-root");
+  root.innerHTML = `<div class="modal-overlay"><div class="modal-box" style="max-width:420px;">
+    <h3 style="color:var(--gold);margin-top:0;">✏️ تعديل التصنيف</h3>
+    <label>الاسم بالعربي</label><input id="ecat-ar" value="${c.nameAr}" />
+    <label>الاسم بالإنجليزي</label><input id="ecat-en" value="${c.nameEn}" />
+    <div style="display:flex;gap:10px;margin-top:14px;">
+      <button class="btn3d btn-green" onclick="ACTIVE_STORE.categories[${idx}].nameAr=document.getElementById('ecat-ar').value.trim();ACTIVE_STORE.categories[${idx}].nameEn=document.getElementById('ecat-en').value.trim();saveState(ACTIVE_STORE);renderCategoriesFilter();closeAppModal();renderDashTabContent();">💾 حفظ</button>
+      <button class="btn3d btn-red" onclick="closeAppModal()">إلغاء</button>
+    </div>
+  </div></div>`;
+}
+
+async function addCategory() {
+  const maxC = Number(ACTIVE_STORE.maxCategories ?? -1);
+  if (maxC >= 0 && ACTIVE_STORE.categories.length >= maxC) {
+    return show3DAlert("تم بلوغ الحد الأقصى", `الحد الأقصى للتصنيفات في باقتك هو (${maxC}).`, "warning");
+  }
+  const ar = document.getElementById("new-cat-ar").value.trim();
+  const en = document.getElementById("new-cat-en").value.trim() || ar;
+  if (!ar) return;
+  ACTIVE_STORE.categories.push({ id: "CAT-" + Date.now(), nameAr: ar, nameEn: en });
+  await saveState(ACTIVE_STORE);
+  renderCategoriesFilter();
+  renderDashTabContent();
+}
+
+function syncLegacyPm() {
+  const list = ACTIVE_STORE.paymentMethods.list || [];
+  ACTIVE_STORE.paymentMethods.cod = list.some(m => m.id === "cod" && m.enabled);
+  ACTIVE_STORE.paymentMethods.visa = list.some(m => m.id === "visa" && m.enabled);
+  ACTIVE_STORE.paymentMethods.cliq = list.some(m => m.id === "cliq" && m.enabled);
+}
+
+async function addPaymentMethod() {
+  const ar = document.getElementById("pm-new-ar").value.trim();
+  const en = document.getElementById("pm-new-en").value.trim() || ar;
+  const reqP = document.getElementById("pm-new-proof").checked;
+  if (!ar) return;
+  ACTIVE_STORE.paymentMethods.list.push({ id: "pm_" + Date.now(), nameAr: ar, nameEn: en, enabled: true, requireProof: reqP });
+  await saveState(ACTIVE_STORE);
+  renderDashTabContent();
+}
+
+function editPaymentMethodModal(idx) {
+  const m = ACTIVE_STORE.paymentMethods.list[idx];
+  const root = document.getElementById("app-modal-root");
+  root.innerHTML = `<div class="modal-overlay"><div class="modal-box" style="max-width:420px;">
+    <h3 style="color:var(--gold);margin-top:0;">✏️ تعديل طريقة الدفع</h3>
+    <label>الاسم بالعربي</label><input id="epm-ar" value="${m.nameAr}" />
+    <label>الاسم بالإنجليزي</label><input id="epm-en" value="${m.nameEn}" />
+    <label><input type="checkbox" id="epm-proof" style="width:auto;" ${m.requireProof?"checked":""} /> يتطلب صورة إثبات دفع</label>
+    <div style="display:flex;gap:10px;margin-top:14px;">
+      <button class="btn3d btn-green" onclick="ACTIVE_STORE.paymentMethods.list[${idx}].nameAr=document.getElementById('epm-ar').value.trim();ACTIVE_STORE.paymentMethods.list[${idx}].nameEn=document.getElementById('epm-en').value.trim();ACTIVE_STORE.paymentMethods.list[${idx}].requireProof=document.getElementById('epm-proof').checked;saveState(ACTIVE_STORE);closeAppModal();renderDashTabContent();">💾 حفظ</button>
+      <button class="btn3d btn-red" onclick="closeAppModal()">إلغاء</button>
+    </div>
+  </div></div>`;
+}
+
+async function deletePaymentMethod(idx) {
+  ACTIVE_STORE.paymentMethods.list.splice(idx, 1);
+  syncLegacyPm();
+  await saveState(ACTIVE_STORE);
+  renderDashTabContent();
+}
+
+function previewReviewModal(pIdx, rIdx) {
+  const p = ACTIVE_STORE.products[pIdx];
+  const r = p.reviews[rIdx];
+  show3DAlert("معاينة التقييم", `المنتج: ${p.nameAr}
+العميل: ${r.userName}
+التقييم: ${"⭐".repeat(r.rating)}
+التعليق:
+${r.comment}`, "info");
+}
+
+async function decideReview(pIdx, rIdx, action) {
+  if (action === "approve") ACTIVE_STORE.products[pIdx].reviews[rIdx].approved = true;
+  else ACTIVE_STORE.products[pIdx].reviews.splice(rIdx, 1);
+  await saveState(ACTIVE_STORE);
+  renderStoreProducts();
+  renderDashTabContent();
+}
+
+function contactReviewCustomer(userId, prodName) {
+  const u = ACTIVE_STORE.users.find(x => x.id === userId);
+  const ph = (u?.phone || ACTIVE_STORE.whatsapp || "962787774183").replace(/[^0-9]/g, "");
+  window.location.href = `https://wa.me/${ph}?text=${encodeURIComponent("مرحباً " + (u?.name||"") + "، نتواصل معك بخصوص تقييمك على المنتج: " + prodName + " لحل أي مشكلة واجهتك.")}`;
+}
+
+async function addWhatsappOrderNum() {
+  const num = document.getElementById("wa-new-num").value.trim().replace(/[^0-9]/g, "");
+  if (!num) return;
+  ACTIVE_STORE.whatsappOrderNumbers = ACTIVE_STORE.whatsappOrderNumbers || [];
+  ACTIVE_STORE.whatsappOrderNumbers.push(num);
+  await saveState(ACTIVE_STORE);
+  renderDashTabContent();
 }

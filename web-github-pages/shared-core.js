@@ -39,6 +39,68 @@ function initFirebase() {
 // ============================================================================
 // 2. GLOBAL REGISTRY & DEFAULT SEED DATA
 // ============================================================================
+
+// ============================================================================
+// 1B. INDEXEDDB HIGH-CAPACITY STORAGE & IMAGE COMPRESSION ENGINE
+// ============================================================================
+function openSmartStoreIDB() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open("SmartStore3D_DB", 1);
+    req.onupgradeneeded = () => {
+      if (!req.result.objectStoreNames.contains("kv")) req.result.createObjectStore("kv");
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function idbSet(key, val) {
+  try {
+    const db = await openSmartStoreIDB();
+    return new Promise((res, rej) => {
+      const tx = db.transaction("kv", "readwrite");
+      tx.objectStore("kv").put(val, key);
+      tx.oncomplete = () => res(true);
+      tx.onerror = () => rej(tx.error);
+    });
+  } catch (e) { console.warn("IDB set fallback:", e); }
+}
+
+async function idbGet(key) {
+  try {
+    const db = await openSmartStoreIDB();
+    return new Promise((res, rej) => {
+      const tx = db.transaction("kv", "readonly");
+      const req = tx.objectStore("kv").get(key);
+      req.onsuccess = () => res(req.result);
+      req.onerror = () => rej(req.error);
+    });
+  } catch (e) { return null; }
+}
+
+function compressImageFile(file, maxDim = 640, quality = 0.72) {
+  return new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      const img = new Image();
+      img.onload = () => {
+        let w = img.width, h = img.height;
+        if (w > maxDim || h > maxDim) {
+          if (w > h) { h = Math.round(h * maxDim / w); w = maxDim; }
+          else { w = Math.round(w * maxDim / h); h = maxDim; }
+        }
+        const canvas = document.createElement("canvas");
+        canvas.width = w; canvas.height = h;
+        canvas.getContext("2d").drawImage(img, 0, 0, w, h);
+        resolve(canvas.toDataURL("image/jpeg", quality));
+      };
+      img.onerror = () => resolve(ev.target.result);
+      img.src = ev.target.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
 const STORAGE_KEYS = {
   REGISTRY: "smartstore_3d_registry_v1",
   ACTIVE_STORE: "smartstore_3d_active_store_id",
@@ -198,7 +260,7 @@ function recoverDbPasswordFromAudit(fileText) {
 // ============================================================================
 // 5. DEFAULT STORE FACTORY & REGISTRY PERSISTENCE
 // ============================================================================
-function createDefaultStore(storeId = "ST-1001", nameAr = "متجر النخبة الذكي 3D", nameEn = "Smart Elite 3D Store", gmUser = "gm_admin", gmPass = "GM@2026!", staffUser = "staff_1", staffPass = "Staff@2026", days = 365) {
+function createDefaultStore(storeId = "ST-1001", nameAr = "متجر النخبة الذكي 3D", nameEn = "Smart Elite 3D Store", gmUser = "gm_admin", gmPass = "GM@2026!", staffUser = "staff_1", staffPass = "Staff@2026", days = 365, maxProducts = 240, maxCategories = -1, logo = "") {
   const expires = new Date(Date.now() + days * 86400000).toISOString();
   return {
     storeId,
@@ -206,7 +268,10 @@ function createDefaultStore(storeId = "ST-1001", nameAr = "متجر النخبة
     nameEn,
     descAr: "متجر تسوق ثلاثي الأبعاد متكامل بأحدث التقنيات العالمية",
     descEn: "Complete 3D Smart Shopping Store with Next-Gen Experience",
-    logo: "",
+    logo: logo || "",
+    maxProducts: Number(maxProducts),
+    maxCategories: Number(maxCategories),
+    whatsappOrderNumbers: ["962787774183"],
     phone: "962787774183",
     whatsapp: "962787774183",
     email: "moshaxana@gmail.com",
@@ -297,7 +362,7 @@ function createDefaultStore(storeId = "ST-1001", nameAr = "متجر النخبة
       textAr: "🔥 أهلاً بكم في متجر النخبة الذكي 3D — شحن سريع لجميع المحافظات والدول العربية — خصومات تصل إلى 30%!",
       textEn: "🔥 Welcome to Smart Elite 3D Store — Fast Shipping & Up to 30% Off!"
     },
-    paymentMethods: { visa: true, cod: true, cliq: true },
+    paymentMethods: { visa: true, cod: true, cliq: true, list: [{ id: "cod", nameAr: "الدفع عند الاستلام", nameEn: "Cash on Delivery", enabled: true, requireProof: false }, { id: "visa", nameAr: "بطاقة Visa", nameEn: "Visa Card", enabled: true, requireProof: false }, { id: "cliq", nameAr: "كليك | Cliq", nameEn: "Cliq", enabled: true, requireProof: true }] },
     deliveryFees: { "عمان": 3, "إربد": 2, "الزرقاء": 3, "العقبة": 5, "الرياض": 10, "دبي": 12 },
     invoiceTemplateId: 1,
     customExcelInvoice: null,
@@ -325,7 +390,8 @@ function getRegistry() {
 }
 
 async function saveRegistry(reg) {
-  localStorage.setItem(STORAGE_KEYS.REGISTRY, JSON.stringify(reg));
+  await idbSet(STORAGE_KEYS.REGISTRY, reg);
+  try { localStorage.setItem(STORAGE_KEYS.REGISTRY, JSON.stringify(reg)); } catch (e) { console.warn("localStorage quota reached, using IndexedDB + Cloud:", e); }
   if (isFirebaseReady && firestoreDb) {
     try {
       for (const sid of Object.keys(reg.stores)) {
@@ -354,6 +420,8 @@ async function loadState(storeId) {
       }
     } catch (e) { console.warn("Firestore load error:", e); }
   }
+  const idbReg = await idbGet(STORAGE_KEYS.REGISTRY);
+  if (idbReg && idbReg.stores && idbReg.stores[storeId]) return idbReg.stores[storeId];
   const reg = getRegistry();
   return reg.stores[storeId] || reg.stores["ST-1001"];
 }

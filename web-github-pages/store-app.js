@@ -162,7 +162,10 @@ function openAdRedirect(adId) {
     if (sec <= 0) {
       clearInterval(iv);
       closeAppModal();
-      window.open(ad.redirectUrl, "_blank");
+      let target = (ad.redirectUrl || "").trim();
+      if (target && !/^https?:\/\//i.test(target)) target = "https://" + target;
+      const w = window.open(target, "_blank");
+      if (!w) window.location.href = target;
     }
   }, 1000);
 }
@@ -425,9 +428,10 @@ function renderStoreProducts() {
             </div>
             ${hasDisc && p.discountEnd ? `<div class="countdown-orange" data-end="${p.discountEnd}">⏳ ...</div>` : (hasDisc && p.discountOccasion ? `<div class="countdown-orange">🔥 ${p.discountOccasion}</div>` : "")}
           </div>
-          <div style="display:flex;gap:8px;margin-top:12px;">
+          <div style="display:flex;gap:6px;margin-top:12px;flex-wrap:wrap;">
             <button class="btn3d btn-blue" style="flex:1;justify-content:center;" onclick="openProductDetail('${p.id}')">👁️ عرض</button>
             <button class="btn3d btn-green" style="flex:1;justify-content:center;" onclick="quickAddToCart('${p.id}')">🛒 ${I18N[CURRENT_LANG].addToCart}</button>
+            <button class="btn3d btn-gold" style="width:100%;justify-content:center;" onclick="openQuickWhatsAppModal('${p.id}')">💬 طلب سريع WhatsApp</button>
           </div>
         </div>
       </div>`;
@@ -513,11 +517,13 @@ function openProductDetail(pid) {
         </div>
         <div>
           <p><strong>السعر:</strong> <span style="font-size:20px;color:var(--green);">${formatPrice(price, CURRENT_LANG)}</span></p>
+          ${(p.descAr || p.descEn) ? `<p style="background:rgba(56,189,248,0.08);padding:8px;border-radius:10px;font-size:13px;"><strong>تفاصيل المنتج:</strong><br>${CURRENT_LANG==="ar"?(p.descAr||p.descEn):(p.descEn||p.descAr)}</p>` : ""}
           <p><strong>التصنيف:</strong> ${p.type === "multi" ? "متعدد الخيارات" : p.type === "customize" ? "تصميم خاص (Customize)" : "منتج افتراضي"}</p>
           <p><strong>المخزون:</strong> ${p.stock} قطعة</p>
           ${variantSel}
           ${customUp}
           <button class="btn3d btn-green" style="width:100%;justify-content:center;margin-top:16px;" onclick="addDetailToCart('${p.id}')">🛒 أضف للسلة</button>
+          <button class="btn3d btn-gold" style="width:100%;justify-content:center;margin-top:8px;" onclick="openQuickWhatsAppModal('${p.id}')">💬 طلب سريع WhatsApp (بدون تسجيل)</button>
         </div>
       </div>
       <hr style="border-color:#1e293b;margin:18px 0;">
@@ -835,4 +841,39 @@ function renderFooterContacts() {
     <span class="btn3d btn-slate" style="cursor:default;padding:7px 14px;">📍 ${ACTIVE_STORE.address}</span>
     <span class="btn3d btn-slate" style="cursor:default;padding:7px 14px;">⏰ ${ACTIVE_STORE.hours}</span>
   `;
+}
+
+function openQuickWhatsAppModal(pid) {
+  const p = ACTIVE_STORE.products.find(x => x.id === pid);
+  if (!p) return;
+  const nums = (ACTIVE_STORE.whatsappOrderNumbers && ACTIVE_STORE.whatsappOrderNumbers.length) ? ACTIVE_STORE.whatsappOrderNumbers : [ACTIVE_STORE.whatsapp || "962787774183"];
+  const price = (p.discountPrice && Number(p.discountPrice) < Number(p.price)) ? p.discountPrice : p.price;
+  const root = document.getElementById("app-modal-root");
+  root.innerHTML = `
+    <div class="modal-overlay"><div class="modal-box" style="max-width:440px;">
+      <h3 style="color:var(--green);margin-top:0;">💬 طلب سريع عبر WhatsApp</h3>
+      <p><strong>المنتج:</strong> ${p.nameAr} (${p.id})<br><strong>السعر:</strong> ${formatPrice(price, CURRENT_LANG)}</p>
+      <label>الكمية المطلوبة</label>
+      <input type="number" id="qwa-qty" value="1" min="1" />
+      <label>اختر رقم الواتساب للتواصل</label>
+      <select id="qwa-num">${nums.map((n,i)=>`<option value="${n}">رقم واتساب #${i+1}: ${n}</option>`).join("")}</select>
+      <label>ملاحظات / العنوان (اختياري)</label>
+      <input id="qwa-note" placeholder="اسمك أو عنوانك..." />
+      <div style="display:flex;gap:10px;margin-top:14px;">
+        <button class="btn3d btn-green" style="flex:1;justify-content:center;" onclick="sendQuickWhatsApp('${p.id}')">📲 إرسال الطلب عبر WhatsApp</button>
+        <button class="btn3d btn-red" onclick="closeAppModal()">إلغاء</button>
+      </div>
+    </div></div>`;
+}
+
+function sendQuickWhatsApp(pid) {
+  const p = ACTIVE_STORE.products.find(x => x.id === pid);
+  if (!p) return;
+  const qty = Number(document.getElementById("qwa-qty").value || 1);
+  const num = (document.getElementById("qwa-num").value || "962787774183").replace(/[^0-9]/g, "");
+  const note = document.getElementById("qwa-note").value.trim();
+  const price = (p.discountPrice && Number(p.discountPrice) < Number(p.price)) ? p.discountPrice : p.price;
+  const msg = `مرحباً ${ACTIVE_STORE.nameAr}، أرغب بطلب سريع:%0A• المنتج: ${p.nameAr} (${p.id})%0A• السعر للوحدة: ${price} د.أ%0A• الكمية: ${qty}%0A• الإجمالي: ${(price*qty).toFixed(2)} د.أ${note ? "%0A• ملاحظات: " + encodeURIComponent(note) : ""}`;
+  closeAppModal();
+  window.location.href = `https://wa.me/${num}?text=${msg}`;
 }

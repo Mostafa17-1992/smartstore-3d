@@ -88,6 +88,18 @@
     .badge-bad { background: #7f1d1d; color: #fca5a5; }
     .badge-warn { background: #78350f; color: #fcd34d; }
     footer { padding: 20px; background: var(--card); border-top: 1px solid var(--border-col); font-size: 13px; color: var(--muted); margin-top: 24px; }
+  
+    @media (max-width: 768px) {
+      .container { padding: 8px; }
+      .glass3d { padding: 12px; border-radius: 16px; }
+      header.glass3d { flex-direction: column; align-items: stretch !important; }
+      .products-grid { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; }
+      .product-img { height: 150px; }
+      .dash-grid { grid-template-columns: repeat(2, 1fr); gap: 8px; }
+      .btn3d { padding: 8px 12px; font-size: 12px; }
+      .modal-box { padding: 14px; }
+      #top-login-user, #top-login-pass { max-width: 100% !important; flex: 1; }
+    }
   </style>
 </head>
 <body>
