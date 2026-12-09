@@ -1007,12 +1007,20 @@ async function addStockQty(idx) {
 async function handleExportDb() {
   const pass = document.getElementById("db-exp-pass").value;
   if (!pass) return show3DAlert("تنبيه", "يجب وضع كلمة سر لتصدير قاعدة البيانات.", "warning");
-  const encText = await exportEncryptedDatabase(ACTIVE_STORE, pass);
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([encText], { type: "application/json" }));
-  a.download = `${ACTIVE_STORE.storeId}_Backup.ssdb`;
-  a.click();
-  show3DAlert("تم التصدير", "تم تصدير قاعدة البيانات المشفرة بصيغة (.ssdb) بنجاح!", "success");
+  try {
+    const encText = await exportEncryptedDatabase(ACTIVE_STORE, pass);
+    const blob = new Blob([encText], { type: "application/octet-stream" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${ACTIVE_STORE.storeId}_Backup.ssdb`;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 1500);
+    show3DAlert("تم التصدير", "تم تصدير قاعدة البيانات المشفرة بصيغة (.ssdb) بنجاح!", "success");
+  } catch (err) {
+    show3DAlert("خطأ في التصدير", "تعذر تصدير قاعدة البيانات: " + (err?.message || err), "error");
+  }
 }
 
 async function handleImportDb() {

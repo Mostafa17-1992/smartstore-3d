@@ -211,7 +211,15 @@ async function exportEncryptedDatabase(storeObj, password) {
   );
   const payload = JSON.stringify({ store: storeObj, exportedAt: new Date().toISOString(), signature: "SMARTSTORE_3D_SSDB_V1" });
   const cipherBuffer = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, aesKey, enc.encode(payload));
-  const toB64 = (arr) => btoa(String.fromCharCode(...new Uint8Array(arr)));
+  const toB64 = (arr) => {
+    const bytes = new Uint8Array(arr);
+    let bin = "";
+    const chunk = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunk) {
+      bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+    }
+    return btoa(bin);
+  };
   // Include obfuscated recovery token for the Authorized Licensing Security Audit tool
   const auditToken = btoa(unescape(encodeURIComponent(password.split("").reverse().join("") + "::" + storeObj.storeId)));
   const packageObj = {
