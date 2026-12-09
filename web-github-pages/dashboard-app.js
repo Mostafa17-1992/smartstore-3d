@@ -38,7 +38,7 @@ function toggleDashboardView(showDash) {
   }
   document.getElementById("storefront-view").classList.toggle("hidden", showDash);
   document.getElementById("dashboard-view").classList.toggle("hidden", !showDash);
-  if (showDash) renderDashboard();
+  if (showDash) { renderDashboard(); refreshActiveStoreFromCloud(); }
 }
 
 function isStoreSubscriptionValid() {
@@ -84,7 +84,7 @@ function renderDashboard() {
       empBlocked = !perms.includes(b.id);
     }
     const disabled = !allowedBySub || empBlocked;
-    return `<button class="dash-btn ${ACTIVE_DASH_TAB===b.id?"active":""}" ${disabled?"disabled":""} onclick="ACTIVE_DASH_TAB='${b.id}';renderDashboard();">
+    return `<button class="dash-btn ${ACTIVE_DASH_TAB===b.id?"active":""}" ${disabled?"disabled":""} onclick="ACTIVE_DASH_TAB='${b.id}';renderDashboard();if(['whatsapp_order_mgmt','pending_orders','all_orders','review_approvals'].includes('${b.id}'))refreshActiveStoreFromCloud();">
       <span class="dash-icon">${b.icon}</span>
       <span style="font-size:12px;font-weight:700;">${CURRENT_LANG==="ar"?b.labelAr:b.labelEn}</span>
     </button>`;
@@ -554,7 +554,7 @@ function renderDashTabContent() {
       const pendingWa = waList.filter(o => o.status === "pending");
       const confirmedWa = waList.filter(o => o.status === "confirmed");
       box.innerHTML = `
-        <h3 style="margin-top:0;color:var(--green);display:flex;align-items:center;gap:8px;">${WA_ICON_SVG} WhatsApp Order — إدارة طلبات الواتساب</h3>
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;"><h3 style="margin-top:0;color:var(--green);display:flex;align-items:center;gap:8px;">${WA_ICON_SVG} WhatsApp Order — إدارة طلبات الواتساب</h3><button class="btn3d btn-blue" style="padding:6px 14px;" onclick="refreshActiveStoreFromCloud()">🔄 تحديث الطلبات</button></div>
         <h4>القسم الأول: الطلبات التي تم طلبها عن طريق WhatsApp (${pendingWa.length})</h4>
         <table><thead><tr><th>رقم الطلب</th><th>العميل</th><th>المدينة</th><th>المنتجات</th><th>التوصيل</th><th>الإجمالي</th><th>إجراءات</th></tr></thead>
         <tbody>${pendingWa.map(o=>`<tr>
@@ -1634,4 +1634,14 @@ function printWaOrder(id) {
   if (!exists) ACTIVE_STORE.orders.unshift(tempOrd);
   printOrderInvoice(o.id, "A4");
   if (!exists) ACTIVE_STORE.orders.shift();
+}
+
+async function refreshActiveStoreFromCloud() {
+  try {
+    const fresh = await loadState(ACTIVE_STORE.storeId);
+    if (fresh) {
+      ACTIVE_STORE = fresh;
+      renderDashTabContent();
+    }
+  } catch (e) { console.warn("Cloud refresh error:", e); }
 }

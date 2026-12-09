@@ -419,7 +419,7 @@ async function loadState(storeId) {
         const data = doc.data();
         const reg = getRegistry();
         reg.stores[storeId] = data;
-        localStorage.setItem(STORAGE_KEYS.REGISTRY, JSON.stringify(reg));
+        try { localStorage.setItem(STORAGE_KEYS.REGISTRY, JSON.stringify(reg)); } catch (e) {}
         return data;
       }
     } catch (e) { console.warn("Firestore load error:", e); }

@@ -970,7 +970,9 @@ async function sendQuickWhatsApp(pid) {
 
   const msg = `مرحباً ${ACTIVE_STORE.nameAr}، طلب سريع (${waOrd.id}):%0A• العميل: ${encodeURIComponent(cName)}${cPhone ? "%0A• الهاتف: " + encodeURIComponent(cPhone) : ""}%0A• المحافظة/المدينة: ${encodeURIComponent(city)}%0A• المنتج: ${encodeURIComponent(p.nameAr)} (${p.id})%0A• السعر للوحدة: ${price.toFixed(2)} د.أ%0A• الكمية: ${qty}%0A• قيمة التوصيل: ${deliveryFee.toFixed(2)} د.أ%0A• الإجمالي الكلي: ${total.toFixed(2)} د.أ${note ? "%0A• ملاحظات: " + encodeURIComponent(note) : ""}`;
   closeAppModal();
-  window.location.href = `https://wa.me/${num}?text=${msg}`;
+  const waUrl = `https://wa.me/${num}?text=${msg}`;
+  const pop = window.open(waUrl, "_blank");
+  if (!pop) window.location.href = waUrl;
 }
 
 function openCartWhatsAppModal(city, subtotal, deliveryFee) {
@@ -1031,5 +1033,7 @@ async function sendCartWhatsApp(city, subtotal, deliveryFee) {
   const itemsText = selectedItems.map(i => `• ${i.nameAr}${i.variant ? " ("+i.variant+")" : ""} × ${i.qty} = ${(Number(i.price)*Number(i.qty)).toFixed(2)} د.أ`).join("%0A");
   const msg = `مرحباً ${ACTIVE_STORE.nameAr}، طلب سلة سريع (${waOrd.id}):%0A• العميل: ${encodeURIComponent(cName)}${cPhone ? "%0A• الهاتف: " + encodeURIComponent(cPhone) : ""}%0A• المحافظة/المدينة: ${encodeURIComponent(city)}%0A${encodeURIComponent(itemsText).replace(/%250A/g, "%0A")}%0A• المجموع الفرعي: ${subtotal.toFixed(2)} د.أ%0A• التوصيل: ${deliveryFee.toFixed(2)} د.أ%0A• الإجمالي الكلي: ${total.toFixed(2)} د.أ${note ? "%0A• ملاحظات: " + encodeURIComponent(note) : ""}`;
   closeAppModal();
-  window.location.href = `https://wa.me/${num}?text=${msg}`;
+  const waUrl = `https://wa.me/${num}?text=${msg}`;
+  const pop = window.open(waUrl, "_blank");
+  if (!pop) window.location.href = waUrl;
 }
