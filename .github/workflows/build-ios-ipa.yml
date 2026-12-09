@@ -1,0 +1,27 @@
+name: Build iOS IPA (Unsigned for Sideloadly / AltStore)
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate Xcode Project & Build Unsigned IPA
+        working-directory: ios-store-app
+        run: |
+          xcodegen generate
+          xcodebuild -project SmartStore3D.xcodeproj -scheme SmartStore3D -sdk iphoneos -configuration Release -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
+          mkdir -p Payload
+          cp -r build/Build/Products/Release-iphoneos/SmartStore3D.app Payload/
+          zip -r SmartStore3D-unsigned.ipa Payload
+      - name: Upload iOS IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: smartstore-ios-ipa
+          path: ios-store-app/SmartStore3D-unsigned.ipa
