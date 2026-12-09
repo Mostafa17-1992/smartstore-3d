@@ -1,4 +1,4 @@
-name: Build Android APKs
+name: Deploy GitHub Pages & Build Android APKs
 
 on:
   push:
@@ -23,6 +23,12 @@ jobs:
       - name: Build Customer APK
         working-directory: android-customer-app
         run: gradle assembleDebug -Pandroid.useAndroidX=true -Pandroid.enableJetifier=true
+      - name: Build Owner Licensing APK
+        working-directory: android-owner-licensing-app
+        run: gradle assembleDebug -Pandroid.useAndroidX=true -Pandroid.enableJetifier=true
+      - name: Build Owner Updates APK
+        working-directory: android-owner-updates-app
+        run: gradle assembleDebug -Pandroid.useAndroidX=true -Pandroid.enableJetifier=true
       - name: Upload Admin APK
         uses: actions/upload-artifact@v4
         with:
@@ -33,3 +39,13 @@ jobs:
         with:
           name: smartstore-customer-apk
           path: android-customer-app/app/build/outputs/apk/debug/*.apk
+      - name: Upload Owner Licensing APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: smartstore-owner-licensing-apk
+          path: android-owner-licensing-app/app/build/outputs/apk/debug/*.apk
+      - name: Upload Owner Updates APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: smartstore-owner-updates-apk
+          path: android-owner-updates-app/app/build/outputs/apk/debug/*.apk
