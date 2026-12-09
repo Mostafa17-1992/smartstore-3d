@@ -1,0 +1,35 @@
+name: Build Windows Owner Setup.exe Apps
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-windows-owner-exes:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Build Owner Licensing Setup.exe
+        working-directory: windows-owner-licensing-app
+        run: |
+          npm install
+          npx electron-builder --win nsis
+      - name: Build Owner Updates Setup.exe
+        working-directory: windows-owner-updates-app
+        run: |
+          npm install
+          npx electron-builder --win nsis
+      - name: Upload Owner Licensing Setup.exe
+        uses: actions/upload-artifact@v4
+        with:
+          name: smartstore-owner-licensing-setup-exe
+          path: windows-owner-licensing-app/dist/*.exe
+      - name: Upload Owner Updates Setup.exe
+        uses: actions/upload-artifact@v4
+        with:
+          name: smartstore-owner-updates-setup-exe
+          path: windows-owner-updates-app/dist/*.exe
