@@ -59,6 +59,7 @@ async function activateManualKey() {
 }
 
 function renderDashboard() {
+  if (typeof updateNotificationBellUI === "function") updateNotificationBellUI();
   const valid = isStoreSubscriptionValid();
   if (!valid && ACTIVE_DASH_TAB !== "buy_plan") ACTIVE_DASH_TAB = "buy_plan";
 
@@ -198,7 +199,7 @@ function renderDashTabContent() {
         <h3 style="margin-top:0;color:var(--gold);">⏳ الطلبات المعلقة</h3>
         <table><thead><tr><th>رقم الطلب</th><th>العميل</th><th>الدفع</th><th>الإجمالي</th><th>إجراءات</th></tr></thead>
         <tbody>${list.map(o => `
-          <tr>
+          <tr data-order-id="${o.id}">
             <td>${o.id}</td><td>${o.customerName} (${o.city})</td>
             <td>${o.paymentMethod.toUpperCase()} ${o.paymentConfirmed?"✅":"⚠️ بانتظار التأكيد"}</td>
             <td>${(o.subtotal+o.deliveryFee).toFixed(2)} د.أ</td>
@@ -557,7 +558,7 @@ function renderDashTabContent() {
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;"><h3 style="margin-top:0;color:var(--green);display:flex;align-items:center;gap:8px;">${WA_ICON_SVG} WhatsApp Order — إدارة طلبات الواتساب</h3><button class="btn3d btn-blue" style="padding:6px 14px;" onclick="refreshActiveStoreFromCloud()">🔄 تحديث الطلبات</button></div>
         <h4>القسم الأول: الطلبات التي تم طلبها عن طريق WhatsApp (${pendingWa.length})</h4>
         <table><thead><tr><th>رقم الطلب</th><th>العميل</th><th>المدينة</th><th>المنتجات</th><th>التوصيل</th><th>الإجمالي</th><th>إجراءات</th></tr></thead>
-        <tbody>${pendingWa.map(o=>`<tr>
+        <tbody>${pendingWa.map(o=>`<tr data-order-id="${o.id}">
           <td><strong>${o.id}</strong><br><small>${new Date(o.createdAt).toLocaleDateString("ar-JO")}</small></td>
           <td>${o.customerName}${o.customerPhone ? "<br><small>"+o.customerPhone+"</small>" : ""}</td>
           <td>${o.city}</td>
@@ -623,15 +624,108 @@ function renderDashTabContent() {
     }
     case "ai_assistant": {
       const ai = ACTIVE_STORE.aiAssistant;
+      const storeRats = ACTIVE_STORE.aiStoreRatings || [];
+      const aiRats = ACTIVE_STORE.aiAssistantRatings || [];
+      const logs = ACTIVE_STORE.aiChatLogs || [];
+
+      // Customer Intelligence Aggregation (Grouped Topics -> 0..100% Importance)
+      const topicMap = {};
+      const intentCounts = {};
+      const gapTopics = [];
+      let posCount = 0;
+      logs.forEach(l => {
+        const tp = l.topic || "استفسارات عامة";
+        topicMap[tp] = (topicMap[tp] || 0) + 1;
+        const it = l.intent || "استفسار عام";
+        intentCounts[it] = (intentCounts[it] || 0) + 1;
+        if (l.gapDetected) gapTopics.push(l.query);
+        if (l.sentiment === "إيجابي") posCount++;
+      });
+      // Also incorporate low store/AI ratings into requirements
+      storeRats.filter(r => r.rating <= 3 && r.comment).forEach(r => {
+        const tp = "ملاحظات واقتراحات المتجر";
+        topicMap[tp] = (topicMap[tp] || 0) + 2;
+      });
+      const totalWeight = Object.values(topicMap).reduce((s, v) => s + v, 0) || 1;
+      const rankedTopics = Object.entries(topicMap)
+        .map(([topic, count]) => ({ topic, count, pct: Math.min(100, Math.round((count / totalWeight) * 100)) }))
+        .sort((a, b) => b.pct - a.pct);
+
+      const satisfactionPct = logs.length ? Math.round((posCount / logs.length) * 100) : 100;
+
+      const renderUserMeta = (r) => r.isGuest
+        ? `<span class="badge">زائر</span>`
+        : `<strong>${r.userName}</strong><br><small>📞 ${r.phone} | 📧 ${r.email}<br>📍 ${r.country} - ${r.city}</small>`;
+
       box.innerHTML = `
-        <h3 style="margin-top:0;color:var(--accent);">🤖 إعدادات المساعد الذكي والواتساب</h3>
-        <label>رقم الواتساب للتحويل</label><input id="ai-wa" value="${ai.whatsapp}" />
-        <button class="btn3d btn-blue" style="margin-top:8px;" onclick="ACTIVE_STORE.aiAssistant.whatsapp=document.getElementById('ai-wa').value;saveState(ACTIVE_STORE);show3DAlert('تم الحفظ','تم تحديث رقم الواتساب','success');">حفظ الرقم</button>
-        <hr style="border-color:#1e293b;margin:14px 0;">
-        <h4>إضافة سؤال وجواب مخصص</h4>
-        <input id="ai-qa-q" placeholder="السؤال (عربي)" /><input id="ai-qa-a" placeholder="الإجابة (عربي)" />
-        <button class="btn3d btn-green" style="margin-top:8px;" onclick="addAiQa()">➕ إضافة</button>
-        <ul>${(ai.qaList||[]).map((x,i)=>`<li><strong>${x.qAr}</strong>: ${x.aAr} <button class="btn3d btn-red" style="padding:2px 8px;" onclick="ACTIVE_STORE.aiAssistant.qaList.splice(${i},1);saveState(ACTIVE_STORE);renderDashTabContent();">✖</button></li>`).join("")}</ul>`;
+        <h3 style="margin-top:0;color:var(--accent);">🤖 المساعد الذكي ومحرك تحليل الزبائن</h3>
+
+        <!-- Section 1: Settings & Q&A -->
+        <div class="glass3d" style="margin-bottom:16px;">
+          <h4 style="margin-top:0;color:var(--gold);">1️⃣ إعدادات المساعد الذكي والواتساب</h4>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+            <input id="ai-wa" value="${ai.whatsapp}" style="max-width:260px;margin:0;" />
+            <button class="btn3d btn-blue" onclick="ACTIVE_STORE.aiAssistant.whatsapp=document.getElementById('ai-wa').value;saveState(ACTIVE_STORE);show3DAlert('تم الحفظ','تم تحديث رقم الواتساب','success');">حفظ الرقم</button>
+          </div>
+          <div class="grid2" style="margin-top:12px;">
+            <input id="ai-qa-q" placeholder="السؤال المتوقع (عربي)" />
+            <input id="ai-qa-a" placeholder="الإجابة المعتمدة (عربي)" />
+          </div>
+          <button class="btn3d btn-green" style="margin-top:8px;" onclick="addAiQa()">➕ إضافة سؤال وجواب</button>
+          <ul>${(ai.qaList||[]).map((x,i)=>`<li><strong>${x.qAr}</strong>: ${x.aAr} <button class="btn3d btn-red" style="padding:2px 8px;" onclick="ACTIVE_STORE.aiAssistant.qaList.splice(${i},1);saveState(ACTIVE_STORE);renderDashTabContent();">✖</button></li>`).join("")}</ul>
+        </div>
+
+        <!-- Section 2: General Store Ratings & Suggestions -->
+        <div class="glass3d" style="margin-bottom:16px;">
+          <h4 style="margin-top:0;color:var(--green);">2️⃣ تقييمات الزبائن للمتجر بشكل عام والاقتراحات (${storeRats.length})</h4>
+          <table><thead><tr><th>مقدم التقييم ومعلوماته</th><th>التقييم</th><th>التعليق / الاقتراح</th><th>التاريخ والوقت</th></tr></thead>
+          <tbody>${storeRats.map(r=>`<tr>
+            <td>${renderUserMeta(r)}</td>
+            <td>${"⭐".repeat(r.rating)} (${r.rating}/5)</td>
+            <td>${r.comment}</td>
+            <td><small>${new Date(r.createdAt).toLocaleString("ar-JO")}</small></td>
+          </tr>`).join("") || '<tr><td colspan="4">لا توجد تقييمات للمتجر بعد</td></tr>'}</tbody></table>
+        </div>
+
+        <!-- Section 3: AI Assistant Ratings -->
+        <div class="glass3d" style="margin-bottom:16px;">
+          <h4 style="margin-top:0;color:#c084fc;">3️⃣ تقييمات المساعد الذكي (${aiRats.length})</h4>
+          <table><thead><tr><th>مقدم التقييم ومعلوماته</th><th>التقييم</th><th>التعليق</th><th>التاريخ والوقت</th></tr></thead>
+          <tbody>${aiRats.map(r=>`<tr>
+            <td>${renderUserMeta(r)}</td>
+            <td>${"⭐".repeat(r.rating)} (${r.rating}/5)</td>
+            <td>${r.comment}</td>
+            <td><small>${new Date(r.createdAt).toLocaleString("ar-JO")}</small></td>
+          </tr>`).join("") || '<tr><td colspan="4">لا توجد تقييمات للمساعد الذكي بعد</td></tr>'}</tbody></table>
+        </div>
+
+        <!-- Section 4: Customer Intelligence & 0-100% Importance Chart -->
+        <div class="glass3d">
+          <h4 style="margin-top:0;color:var(--accent);">4️⃣ استنتاج وتحليل الذكاء الاصطناعي لمتطلبات الزبائن (Customer Intelligence)</h4>
+          <div class="grid2" style="margin-bottom:14px;">
+            <div style="padding:12px;background:#020617;border-radius:12px;border:1px solid #334155;">
+              <strong>📊 مؤشر رضا المحادثات:</strong> <span style="color:var(--green);font-size:20px;font-weight:900;">${satisfactionPct}%</span><br>
+              <small>إجمالي المحادثات المحللة: ${logs.length} | فجوات مكتشفة: ${gapTopics.length}</small>
+            </div>
+            <div style="padding:12px;background:#020617;border-radius:12px;border:1px solid #334155;">
+              <strong>🎯 توزيع نوايا الزبائن:</strong><br>
+              <small>${Object.entries(intentCounts).map(([k,v])=>`${k}: <strong>${v}</strong>`).join(" | ") || "بانتظار محادثات جديدة"}</small>
+            </div>
+          </div>
+
+          <h5 style="margin:10px 0;color:var(--gold);">📈 خط بياني لمتطلبات الزبائن والزوار ونسبة أهمية المتابعة (0% إلى 100%)</h5>
+          ${rankedTopics.length ? rankedTopics.map(item => `
+            <div style="margin-bottom:12px;">
+              <div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:4px;">
+                <span>• <strong>${item.topic}</strong> <small style="color:var(--muted);">(${item.count} إشارات)</small></span>
+                <strong style="color:var(--accent);">${item.pct}% أهمية</strong>
+              </div>
+              <div style="height:14px;background:#020617;border-radius:999px;overflow:hidden;border:1px solid #334155;">
+                <div style="height:100%;width:${item.pct}%;background:linear-gradient(90deg,#10b981,#38bdf8,#f59e0b);border-radius:999px;"></div>
+              </div>
+            </div>
+          `).join("") : '<p style="color:var(--muted);">لم تُسجّل استفسارات بعد؛ سيقوم الوكيل بتحليل المحادثات وتجميع المواضيع تلقائياً هنا.</p>'}
+        </div>`;
       break;
     }
     case "my_ads": {

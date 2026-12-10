@@ -7,6 +7,7 @@
   <link id="dynamic-fonts-link" href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&family=Tajawal:wght@400;700&family=Almarai:wght@400;700&family=Orbitron:wght@600;800&family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="shared-core.js"></script>
   <style>
@@ -100,6 +101,12 @@
       .modal-box { padding: 14px; }
       #top-login-user, #top-login-pass { max-width: 100% !important; flex: 1; }
     }
+    .notif-bell-btn { position: relative; background: linear-gradient(135deg,#1e293b,#0f172a); border: 1px solid rgba(56,189,248,0.35); border-radius: 14px; padding: 9px 14px; font-size: 20px; cursor: pointer; color: #f8fafc; display: inline-flex; align-items: center; justify-content: center; transition: all .2s; box-shadow: 0 4px 12px rgba(0,0,0,0.35); }
+    .notif-bell-btn.has-new { background: linear-gradient(135deg,#f59e0b,#d97706); border-color: #fde68a; color: #fff; animation: bellGlowPulse 1.6s infinite; }
+    @keyframes bellGlowPulse { 0%,100% { box-shadow: 0 0 10px rgba(245,158,11,0.7), 0 0 22px rgba(251,191,36,0.45); transform: scale(1); } 50% { box-shadow: 0 0 22px rgba(245,158,11,0.95), 0 0 36px rgba(251,191,36,0.8); transform: scale(1.06); } }
+    .notif-badge { position: absolute; top: -6px; right: -6px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 999px; background: #ef4444; color: #fff; font-size: 11px; font-weight: 900; display: inline-flex; align-items: center; justify-content: center; border: 2px solid #0f172a; box-shadow: 0 2px 6px rgba(0,0,0,0.5); }
+    .notif-row-highlight { animation: notifRowFlash 2.5s ease-out; background: rgba(245,158,11,0.22) !important; outline: 2px solid #f59e0b; }
+    @keyframes notifRowFlash { 0% { background: rgba(245,158,11,0.55); } 100% { background: rgba(245,158,11,0.12); } }
   </style>
 </head>
 <body>
@@ -154,16 +161,20 @@
 
     <!-- Guest Login / Register Bar -->
     <div id="auth-guest-bar" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;width:100%;border-top:1px solid var(--border-col);padding-top:10px;">
-      <input id="top-login-user" placeholder="اسم المستخدم" style="max-width:170px;margin:0;" />
-      <input id="top-login-pass" type="password" placeholder="كلمة المرور" style="max-width:170px;margin:0;" />
+      <input id="top-login-user" placeholder="اسم المستخدم أو البريد" style="max-width:160px;margin:0;" />
+      <input id="top-login-pass" type="password" placeholder="كلمة المرور" style="max-width:150px;margin:0;" />
+      <label style="display:inline-flex;align-items:center;gap:4px;margin:0;font-size:12px;cursor:pointer;"><input type="checkbox" id="top-remember-me" checked style="width:auto;margin:0;" /> تذكرني</label>
       <button class="btn3d btn-blue" onclick="handleLogin()">🔓 <span data-i18n="login">تسجيل دخول</span></button>
       <button class="btn3d btn-green" onclick="openRegisterModal()">📝 <span data-i18n="register">تسجيل جديد</span></button>
+      <button class="btn3d btn-purple" onclick="openEmailSocialLoginModal()" style="padding:8px 12px;font-size:12px;">📧 دخول بجوجل / الإيميل</button>
+      <button class="btn3d btn-slate" onclick="openForgotCredentialsModal()" style="padding:8px 12px;font-size:12px;">🔑 نسيت كلمة المرور؟</button>
     </div>
 
     <!-- Logged-in Bar -->
     <div id="auth-user-bar" class="hidden" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;width:100%;border-top:1px solid var(--border-col);padding-top:10px;">
       <img id="user-hdr-avatar" src="" style="width:36px;height:36px;border-radius:50%;object-fit:cover;border:2px solid var(--green);" />
       <strong id="user-hdr-name" style="color:var(--green);"></strong>
+      <button id="btn-store-notifications" class="notif-bell-btn hidden" onclick="openNotificationsModal()" title="الإشعارات والتنبيهات">🔔<span id="notif-badge-count" class="notif-badge hidden">0</span></button>
       <button id="btn-open-dashboard" class="btn3d btn-purple hidden" onclick="toggleDashboardView(true)">🎛️ <span data-i18n="dashboard">لوحة التحكم</span></button>
       <button id="btn-open-profile" class="btn3d btn-blue hidden" onclick="openCustomerProfileModal()">👤 <span data-i18n="profile">الملف التعريفي</span></button>
       <button class="btn3d btn-slate" onclick="toggleDashboardView(false)">🛍️ واجهة المتجر</button>
@@ -203,20 +214,43 @@
   </div>
 </div>
 
-<!-- AI Chat Bubble -->
-<div class="ai-bubble" onclick="toggleAiChat()" title="المساعد الذكي 3D">🤖</div>
+<!-- Customer AI Chat Bubble -->
+<div class="ai-bubble" onclick="toggleAiChat()" title="المساعد الذكي للمتجر">💬</div>
 <div id="ai-chat-win" class="ai-chat-win hidden">
-  <div style="background:linear-gradient(135deg,#0284c7,#6d28d9);padding:12px 16px;display:flex;justify-content:space-between;align-items:center;">
-    <strong>🤖 المساعد الذكي للمتجر</strong>
-    <button onclick="toggleAiChat()" style="background:none;border:none;color:#fff;font-size:18px;cursor:pointer;">✖</button>
+  <div style="background:linear-gradient(135deg,#0284c7,#6d28d9);padding:10px 14px;display:flex;justify-content:space-between;align-items:center;">
+    <strong>💬 المساعد الذكي للمتجر</strong>
+    <div style="display:flex;gap:6px;align-items:center;">
+      <button id="ai-tts-btn" onclick="toggleAiVoiceReply()" title="تفعيل/إيقاف الرد الصوتي" style="background:rgba(255,255,255,0.18);border:none;color:#fff;border-radius:8px;padding:3px 7px;cursor:pointer;font-size:13px;">🔊</button>
+      <button onclick="openEndChatRatingModal()" title="إنهاء وتقييم" style="background:#f59e0b;border:none;color:#000;border-radius:8px;padding:3px 8px;cursor:pointer;font-size:11px;font-weight:700;">⭐ إنهاء وتقييم</button>
+      <button onclick="toggleAiChat()" style="background:none;border:none;color:#fff;font-size:18px;cursor:pointer;">✖</button>
+    </div>
   </div>
   <div id="ai-chat-messages" style="flex:1;padding:12px;overflow-y:auto;font-size:13px;display:flex;flex-direction:column;gap:8px;"></div>
   <div style="padding:8px;border-top:1px solid #1e293b;display:flex;gap:6px;">
-    <input id="ai-chat-input" placeholder="اسأل عن أي منتج أو طلب..." style="margin:0;flex:1;background:#020617;color:#fff;" onkeydown="if(event.key==='Enter')sendAiMessage()" />
-    <button class="btn3d btn-blue" onclick="sendAiMessage()">📤 إرسال</button>
+    <button id="ai-mic-btn" class="btn3d btn-purple" style="padding:8px 10px;" onclick="startAiVoiceInput('customer')" title="تحدث بالصوت">🎙️</button>
+    <input id="ai-chat-input" placeholder="اكتب أو تحدث بالصوت..." style="margin:0;flex:1;background:#020617;color:#fff;" onkeydown="if(event.key==='Enter')sendAiMessage()" />
+    <button class="btn3d btn-blue" onclick="sendAiMessage()">📤</button>
   </div>
   <div style="padding:6px 10px;background:#020617;text-align:center;">
     <button class="btn3d btn-green" style="width:100%;justify-content:center;padding:6px;font-size:12px;" onclick="handoffToWhatsApp()"><svg viewBox="0 0 32 32" width="16" height="16" style="vertical-align:middle;fill:currentColor;flex-shrink:0;" aria-hidden="true"><path d="M16.01 2.67C8.65 2.67 2.67 8.65 2.67 16.01c0 2.35.61 4.64 1.78 6.66L2.56 29.5l7.01-1.84a13.28 13.28 0 0 0 6.44 1.66h.01c7.36 0 13.34-5.98 13.34-13.34 0-3.56-1.39-6.91-3.91-9.43a13.24 13.24 0 0 0-9.44-3.88zm0 24.4h-.01a11.06 11.06 0 0 1-5.64-1.54l-.4-.24-4.16 1.09 1.11-4.05-.26-.42a11.04 11.04 0 0 1-1.69-5.9c0-6.11 4.97-11.08 11.09-11.08 2.96 0 5.74 1.15 7.83 3.25a11.01 11.01 0 0 1 3.25 7.83c0 6.11-4.97 11.06-11.08 11.06zm6.08-8.29c-.33-.17-1.97-.97-2.27-1.08-.31-.11-.53-.17-.75.17-.22.33-.86 1.08-1.05 1.3-.19.22-.39.25-.72.08-.33-.17-1.4-.52-2.67-1.65-.99-.88-1.65-1.97-1.85-2.3-.19-.33-.02-.51.15-.68.15-.15.33-.39.5-.58.17-.19.22-.33.33-.55.11-.22.06-.42-.03-.58-.08-.17-.75-1.81-1.03-2.48-.27-.65-.55-.56-.75-.57h-.64c-.22 0-.58.08-.89.42-.31.33-1.17 1.14-1.17 2.78 0 1.64 1.19 3.22 1.36 3.44.17.22 2.35 3.59 5.69 5.03.8.34 1.42.55 1.9.7.8.25 1.52.22 2.1.13.64-.1 1.97-.81 2.25-1.59.28-.78.28-1.45.19-1.59-.08-.14-.3-.22-.64-.39z"/></svg> تحويل لموظف مختص عبر واتساب</button>
+  </div>
+</div>
+
+<!-- GM & Employee Only 3D Robot Assistant -->
+<div id="gm-robot-bubble" class="ai-bubble hidden" style="left:92px;background:linear-gradient(135deg,#f59e0b,#d97706);box-shadow:0 10px 30px rgba(245,158,11,0.5);" onclick="toggleGmRobot()" title="روبوت مساعد المدير والموظفين 3D">🤖</div>
+<div id="gm-robot-win" class="ai-chat-win hidden" style="left:92px;border-color:#f59e0b;">
+  <div style="background:linear-gradient(135deg,#d97706,#92400e);padding:10px 14px;display:flex;justify-content:space-between;align-items:center;">
+    <strong>🤖 روبوت مساعد الإدارة 3D</strong>
+    <div style="display:flex;gap:6px;align-items:center;">
+      <button onclick="toggleAiVoiceReply()" title="الرد الصوتي" style="background:rgba(255,255,255,0.18);border:none;color:#fff;border-radius:8px;padding:3px 7px;cursor:pointer;font-size:13px;">🔊</button>
+      <button onclick="toggleGmRobot()" style="background:none;border:none;color:#fff;font-size:18px;cursor:pointer;">✖</button>
+    </div>
+  </div>
+  <div id="gm-robot-messages" style="flex:1;padding:12px;overflow-y:auto;font-size:13px;display:flex;flex-direction:column;gap:8px;"></div>
+  <div style="padding:8px;border-top:1px solid #1e293b;display:flex;gap:6px;">
+    <button class="btn3d btn-gold" style="padding:8px 10px;" onclick="startAiVoiceInput('gm')" title="تحدث بالصوت">🎙️</button>
+    <input id="gm-robot-input" placeholder="اسألني عن أي زر أو خطوة باللوحة..." style="margin:0;flex:1;background:#020617;color:#fff;" onkeydown="if(event.key==='Enter')sendGmRobotMessage()" />
+    <button class="btn3d btn-gold" onclick="sendGmRobotMessage()">📤</button>
   </div>
 </div>
 

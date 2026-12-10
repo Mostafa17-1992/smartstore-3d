@@ -284,6 +284,12 @@ function createDefaultStore(storeId = "ST-1001", nameAr = "متجر النخبة
     maxCategories: Number(maxCategories),
     whatsappOrderNumbers: ["962787774183"],
     whatsappOrders: [],
+    aiStoreRatings: [],
+    aiAssistantRatings: [],
+    aiChatLogs: [],
+    storeNotifications: [],
+    customCssPatch: "",
+    customLayoutConfig: {},
     phone: "962787774183",
     whatsapp: "962787774183",
     email: "moshaxana@gmail.com",
@@ -414,6 +420,7 @@ async function saveRegistry(reg) {
 }
 
 async function saveState(storeObj) {
+  setTimeout(() => { if (typeof updateNotificationBellUI === "function") updateNotificationBellUI(); }, 50);
   const reg = getRegistry();
   reg.stores[storeObj.storeId] = storeObj;
   await saveRegistry(reg);

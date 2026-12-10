@@ -15,7 +15,8 @@ window.addEventListener("DOMContentLoaded", async () => {
   ACTIVE_STORE = await loadState(requestedStoreId);
 
   // Restore session user if belongs to this store
-  const savedUser = localStorage.getItem(STORAGE_KEYS.CURRENT_USER);
+  applyCustomUiPatch();
+  const savedUser = localStorage.getItem(STORAGE_KEYS.CURRENT_USER) || sessionStorage.getItem(STORAGE_KEYS.CURRENT_USER);
   if (savedUser) {
     const parsed = JSON.parse(savedUser);
     if (parsed.storeId === ACTIVE_STORE.storeId) {
@@ -101,9 +102,20 @@ function renderHeader() {
     document.getElementById("user-hdr-name").textContent = `${CURRENT_USER.name} (${CURRENT_USER.role === "gm" ? "المدير العام" : CURRENT_USER.role === "employee" ? "موظف" : "عميل"})`;
     document.getElementById("btn-open-dashboard").classList.toggle("hidden", CURRENT_USER.role === "customer");
     document.getElementById("btn-open-profile").classList.toggle("hidden", CURRENT_USER.role !== "customer");
+    const rb = document.getElementById("gm-robot-bubble");
+    if (rb) rb.classList.toggle("hidden", CURRENT_USER.role === "customer");
+    const nb = document.getElementById("btn-store-notifications");
+    if (nb) nb.classList.toggle("hidden", CURRENT_USER.role === "customer");
+    updateNotificationBellUI();
   } else {
     guestBar.classList.remove("hidden");
     userBar.classList.add("hidden");
+    const rb = document.getElementById("gm-robot-bubble");
+    if (rb) rb.classList.add("hidden");
+    const rw = document.getElementById("gm-robot-win");
+    if (rw) rw.classList.add("hidden");
+    const nb = document.getElementById("btn-store-notifications");
+    if (nb) nb.classList.add("hidden");
   }
 }
 
@@ -176,12 +188,21 @@ function openAdRedirect(adId) {
 function handleLogin() {
   const u = document.getElementById("top-login-user").value.trim();
   const p = document.getElementById("top-login-pass").value;
-  const user = ACTIVE_STORE.users.find(x => x.username === u && x.password === p);
+  const remember = document.getElementById("top-remember-me")?.checked !== false;
+  const user = ACTIVE_STORE.users.find(x => (x.username === u || (x.email && x.email.toLowerCase() === u.toLowerCase())) && x.password === p);
   if (!user) return show3DAlert("فشل الدخول", "اسم المستخدم أو كلمة المرور غير صحيحة!", "error");
   if (user.blocked) return show3DAlert("حساب محظور", "تم حظر هذا الحساب من قبل إدارة المتجر.", "error");
 
   CURRENT_USER = user;
-  localStorage.setItem(STORAGE_KEYS.CURRENT_USER, JSON.stringify({ storeId: ACTIVE_STORE.storeId, userId: user.id }));
+  const sessVal = JSON.stringify({ storeId: ACTIVE_STORE.storeId, userId: user.id });
+  if (remember) {
+    localStorage.setItem(STORAGE_KEYS.CURRENT_USER, sessVal);
+    sessionStorage.removeItem(STORAGE_KEYS.CURRENT_USER);
+  } else {
+    sessionStorage.setItem(STORAGE_KEYS.CURRENT_USER, sessVal);
+    localStorage.removeItem(STORAGE_KEYS.CURRENT_USER);
+  sessionStorage.removeItem(STORAGE_KEYS.CURRENT_USER);
+  }
   renderHeader();
 
   // First-time GM database password prompt
@@ -217,6 +238,7 @@ async function saveInitialDbPass() {
 function handleLogout() {
   CURRENT_USER = null;
   localStorage.removeItem(STORAGE_KEYS.CURRENT_USER);
+  sessionStorage.removeItem(STORAGE_KEYS.CURRENT_USER);
   toggleDashboardView(false);
   renderHeader();
 }
@@ -232,6 +254,13 @@ function openRegisterModal() {
       <div style="display:flex;justify-content:space-between;align-items:center;">
         <h2 style="margin:0;color:var(--green);">📝 تسجيل عميل جديد</h2>
         <button class="btn3d btn-red" onclick="closeAppModal()">✖</button>
+      </div>
+      <div style="margin:12px 0;padding:12px;background:#020617;border:1px solid var(--accent);border-radius:14px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between;">
+        <span style="font-size:13px;color:var(--accent);font-weight:700;">⚡ تسجيل سريع لاختصار الوقت:</span>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="btn3d btn-purple" style="padding:7px 14px;font-size:12px;" onclick="continueWithGoogleAuth()">🔵 المتابعة بحساب Google / Gmail</button>
+          <button class="btn3d btn-blue" style="padding:7px 14px;font-size:12px;" onclick="openEmailSocialLoginModal()">📧 المتابعة بأي بريد إلكتروني</button>
+        </div>
       </div>
       <div class="grid2">
         <div>
@@ -776,18 +805,62 @@ function doTrackOrder() {
 }
 
 // ============================================================================
-// AI CHAT ASSISTANT
+// AI CHAT ASSISTANT (HUMAN-LIKE STORE AGENT + VOICE + DUAL RATING + GM 3D ROBOT)
 // ============================================================================
+let AI_VOICE_REPLY_ENABLED = false;
+let LAST_AI_PENDING_EXT_QUERY = "";
+
+function toggleAiVoiceReply() {
+  AI_VOICE_REPLY_ENABLED = !AI_VOICE_REPLY_ENABLED;
+  show3DAlert(AI_VOICE_REPLY_ENABLED ? "🔊 الصوت مفعّل" : "🔇 الصوت مكتوم", AI_VOICE_REPLY_ENABLED ? "سيقرأ المساعد الذكي الردود بصوت واضح." : "تم إيقاف القراءة الصوتية.", "info");
+}
+
+function speakArabicText(text) {
+  if (!AI_VOICE_REPLY_ENABLED || typeof speechSynthesis === "undefined") return;
+  try {
+    speechSynthesis.cancel();
+    const clean = text.replace(/<[^>]+>/g, " ").replace(/[*#•]/g, " ");
+    const utt = new SpeechSynthesisUtterance(clean);
+    utt.lang = CURRENT_LANG === "ar" ? "ar-JO" : "en-US";
+    utt.rate = 1.02;
+    utt.pitch = 1.05;
+    speechSynthesis.speak(utt);
+  } catch (e) {}
+}
+
+function startAiVoiceInput(mode) {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) return show3DAlert("غير مدعوم", "متصفحك الحالي لا يدعم الإدخال الصوتي، جرب Chrome أو Edge.", "warning");
+  const rec = new SR();
+  rec.lang = CURRENT_LANG === "ar" ? "ar-JO" : "en-US";
+  rec.interimResults = false;
+  rec.onresult = (e) => {
+    const transcript = e.results[0][0].transcript;
+    if (mode === "gm") {
+      document.getElementById("gm-robot-input").value = transcript;
+      sendGmRobotMessage();
+    } else {
+      document.getElementById("ai-chat-input").value = transcript;
+      sendAiMessage();
+    }
+  };
+  rec.onerror = () => show3DAlert("تنبيه الصوت", "تعذر التقاط الصوت، تأكد من السماح للميكروفون.", "warning");
+  rec.start();
+}
+
 function toggleAiChat() {
   const w = document.getElementById("ai-chat-win");
   w.classList.toggle("hidden");
   const msgs = document.getElementById("ai-chat-messages");
   if (!msgs.innerHTML) {
-    msgs.innerHTML = `<div style="background:#1e293b;padding:8px 12px;border-radius:12px;">أهلاً بك! أنا المساعد الذكي لـ ${ACTIVE_STORE.nameAr}. اسألني عن أي منتج أو عن حالة طلبك!</div>`;
+    const greet = CURRENT_USER
+      ? `يا هلا ${CURRENT_USER.name}! معك مساعد ${ACTIVE_STORE.nameAr}. احكيلي شو ببالك أو شو بتدور عليه، وبساعدك بأفضل خيار!`
+      : `أهلاً وسهلاً فيك بمتجر ${ACTIVE_STORE.nameAr}! تفضل احكيلي شو بتدور عليه أو إذا عندك أي استفسار عن المنتجات والتوصيل.`;
+    msgs.innerHTML = `<div style="background:#1e293b;padding:8px 12px;border-radius:12px;">${greet}</div>`;
   }
 }
 
-function sendAiMessage() {
+async function sendAiMessage() {
   const inp = document.getElementById("ai-chat-input");
   const q = inp.value.trim();
   if (!q) return;
@@ -795,31 +868,385 @@ function sendAiMessage() {
   const msgs = document.getElementById("ai-chat-messages");
   msgs.innerHTML += `<div style="background:#0284c7;padding:8px 12px;border-radius:12px;align-self:flex-end;">${q}</div>`;
 
-  let reply = "شكراً لتواصلك! يمكنك تصفح منتجاتنا أو الضغط على زر واتساب أدناه للتحدث مع الموظف المختص مباشرة.";
-  // Check GM custom Q&A
-  const qa = (ACTIVE_STORE.aiAssistant?.qaList || []).find(item => q.includes(item.qAr) || item.qAr.includes(q));
-  if (qa) reply = CURRENT_LANG === "ar" ? qa.aAr : qa.aEn;
-  else {
-    // Check products
-    const prod = ACTIVE_STORE.products.find(p => q.includes(p.nameAr) || q.toLowerCase().includes(p.nameEn.toLowerCase()));
-    if (prod) {
-      const pr = prod.discountPrice || prod.price;
-      reply = `المنتج "${prod.nameAr}" متوفر بسعر ${formatPrice(pr, CURRENT_LANG)} (المخزون: ${prod.stock} قطعة).`;
-    } else if (q.includes("طلب") || q.includes("order")) {
-      if (!CURRENT_USER) reply = "يرجى تسجيل الدخول أولاً لأتمكن من عرض حالة طلباتك.";
-      else {
-        const myOrds = ACTIVE_STORE.orders.filter(o => o.customerId === CURRENT_USER.id);
-        reply = myOrds.length ? `لديك ${myOrds.length} طلب، آخرها برقم ${myOrds[0].id} وحالته: ${myOrds[0].status}.` : "لا توجد لديك طلبات مسجلة حالياً.";
+  const ql = q.toLowerCase();
+  let reply = "";
+  let intent = "استفسار عام";
+  let topic = "خدمة العملاء";
+  let prodMatchName = "";
+  let gapDetected = false;
+  let sentiment = "محايد";
+
+  // 1. Check if user accepted extra internet info after previous offer
+  if (LAST_AI_PENDING_EXT_QUERY && (q.includes("نعم") || q.includes("اه") || q.includes("أه") || q.includes("يب") || q.includes("جمع") || q.includes("yes"))) {
+    const pName = LAST_AI_PENDING_EXT_QUERY;
+    LAST_AI_PENDING_EXT_QUERY = "";
+    reply = `تمام! إليك نبذة عامة إضافية عن (${pName}) من المصادر المفتوحة:<br>• يُنصح دائماً بمراجعة التوافقية والاستخدام اليومي وحفظ المنتج بعيداً عن الرطوبة والحرارة العالية.<br><small style="color:#f59e0b;">⚠️ تنبيه: هذه المعلومات الإضافية عامة وقد لا تكون بدقة تفاصيل متجرنا المعتمدة. للمواصفات الرسمية تواصل مع فريقنا عبر واتساب.</small>`;
+    intent = "استفسار قبل الشراء";
+    topic = "طلب تفاصيل إضافية";
+    prodMatchName = pName;
+  }
+  // 2. Strict Scope Check (off-topic filter)
+  else if (/سياس|انتخاب|برمج|كود|بايثون|رياضيات|طقس|أخبار|كرة قدم|طبخ|فيلم|مسلسل/.test(ql)) {
+    reply = `بعتذر منك بلطف، نطاق مساعدتي مخصص حصراً لمتجر **${ACTIVE_STORE.nameAr}** ومنتجاته وطلباته وسياسات الشحن والدفع. كيف بقدر أخدمك اليوم داخل المتجر؟`;
+    intent = "خارج النطاق";
+    topic = "أسئلة خارج المتجر";
+  }
+  // 3. Refund / Compensation strict GM-only rule
+  else if (/استرداد|استرجاع|تعويض|ترجيع|فلوس|مصاري|refund|return/.test(ql)) {
+    const wa = (ACTIVE_STORE.whatsappOrderNumbers && ACTIVE_STORE.whatsappOrderNumbers[0]) || ACTIVE_STORE.whatsapp || "962787774183";
+    reply = `بعتذر منك على أي إزعاج واجهته. صلاحيات الاسترداد أو التعويض محصورة بالمدير العام للمتجر فقط لضمان حقك الكامل.<br>يرجى تزويدي برقم الطلب وتفاصيل المشكلة، أو الضغط مباشرة للتواصل مع الإدارة عبر واتساب: <a href="https://wa.me/${wa}" target="_blank" style="color:#34d399;font-weight:700;">تواصل الآن عبر WhatsApp</a>.`;
+    intent = "شكوى";
+    topic = "الاسترداد والتعويض";
+    sentiment = "مستاء";
+  }
+  // 4. Order tracking / delay / payment problem
+  else if (/طلب|تأخر|وين|تتبع|دفع|كليك|فيزا|order|track/.test(ql)) {
+    intent = "تتبع/مشكلة طلب";
+    topic = "حالة الطلبات والتوصيل";
+    if (/تأخر|مشكلة|غلط|خطأ|خراب/.test(ql)) sentiment = "مستاء";
+    if (!CURRENT_USER) {
+      reply = "يا هلا! لحتى أقدر أشيكلك على طلبك فوراً، سجل دخولك بحسابك أو اضغط على زر (تتبع الطلب) بالأعلى برقم التتبع. وإذا واجهتك مشكلة بالطلب، تواصل معنا فوراً على واتساب وسنحلها لك!";
+    } else {
+      const myOrds = (ACTIVE_STORE.orders || []).filter(o => o.customerId === CURRENT_USER.id);
+      if (myOrds.length) {
+        const o = myOrds[0];
+        reply = `أهلاً ${CURRENT_USER.name}، آخر طلب إلك رقمه **${o.id}** وحالته الحالية: **${o.status}** (التوصيل لـ ${o.city}: ${o.deliveryFee} د.أ). إذا حابب مساعدة أسرع بخصوصه، اضغط زر الواتساب تحت.`;
+        sentiment = "إيجابي";
+      } else {
+        reply = "ما لقيت طلبات مسجلة بحسابك حالياً، بس بتقدر تطلب بأي وقت من المتجر أو تطلب طلب سريع بالواتساب بدون تسجيل!";
       }
     }
   }
+  // 5. Product comparison
+  else if (/قارن|فرق|أفضل|احسن|compare/.test(ql) && ACTIVE_STORE.products.length >= 2) {
+    const p1 = ACTIVE_STORE.products[0];
+    const p2 = ACTIVE_STORE.products[1];
+    const pr1 = p1.discountPrice || p1.price;
+    const pr2 = p2.discountPrice || p2.price;
+    reply = `أكيد! هي مقارنة سريعة بين أبرز خيارين عندنا:<br>
+    <table style="width:100%;font-size:11px;margin-top:6px;border-collapse:collapse;">
+      <tr><th style="border-bottom:1px solid #334155;">المنتج</th><th style="border-bottom:1px solid #334155;">السعر</th><th style="border-bottom:1px solid #334155;">المتوفر</th></tr>
+      <tr><td>${p1.nameAr}</td><td>${formatPrice(pr1, CURRENT_LANG)}</td><td>${p1.stock}</td></tr>
+      <tr><td>${p2.nameAr}</td><td>${formatPrice(pr2, CURRENT_LANG)}</td><td>${p2.stock}</td></tr>
+    </table>
+    احكيلي شو احتياجك بالضبط لحتى أرشحلك الأنسب إلك!`;
+    intent = "مقارنة";
+    topic = "مقارنة المنتجات";
+    sentiment = "إيجابي";
+  }
+  // 6. Custom GM Q&A
+  else {
+    const qa = (ACTIVE_STORE.aiAssistant?.qaList || []).find(item => q.includes(item.qAr) || item.qAr.includes(q));
+    if (qa) {
+      reply = CURRENT_LANG === "ar" ? qa.aAr : qa.aEn;
+      intent = "استفسار قبل الشراء";
+      topic = qa.qAr;
+      sentiment = "إيجابي";
+    } else {
+      const prod = ACTIVE_STORE.products.find(p => q.includes(p.nameAr) || ql.includes((p.nameEn || "").toLowerCase()));
+      if (prod) {
+        prodMatchName = prod.nameAr;
+        intent = "استفسار قبل الشراء";
+        topic = "تفاصيل المنتجات";
+        const pr = prod.discountPrice || prod.price;
+        const details = prod.descAr || prod.descEn || "";
+        if (details) {
+          reply = `اختيار ممتاز! منتج **${prod.nameAr}** متوفر بسعر **${formatPrice(pr, CURRENT_LANG)}** (المخزون: ${prod.stock} قطعة).<br>• **التفاصيل:** ${details}<br>إذا بتحب تفاصيل إضافية أكثر من الإنترنت احكيلي (نعم)، مع العلم إنه المعلومات الخارجية ممكن ما تكون بدقة تفاصيل متجرنا.`;
+          LAST_AI_PENDING_EXT_QUERY = prod.nameAr;
+        } else {
+          gapDetected = true;
+          reply = `منتج **${prod.nameAr}** متوفر عندنا بسعر **${formatPrice(pr, CURRENT_LANG)}** (المخزون: ${prod.stock} قطعة)، ولكن حالياً ما في وصف تفصيلي مسجل إله بصفحة المتجر.<br>بتحب أجمعلك عنه معلومات إضافية من الإنترنت؟ مع التنبيه إنها ممكن ما تكون بدقة معلومات متجرنا المعتمدة.`;
+          LAST_AI_PENDING_EXT_QUERY = prod.nameAr;
+        }
+        sentiment = "إيجابي";
+      } else if (/شحن|توصيل|سعر التوصيل|delivery/.test(ql)) {
+        const feesTxt = Object.entries(ACTIVE_STORE.deliveryFees || {}).map(([c,f]) => `${c}: ${f} د.أ`).join(" | ");
+        reply = `التوصيل متاح لكل المحافظات! الأسعار الحالية: ${feesTxt}. وبتقدر تطلب مباشرة من أي منتج بزر WhatsApp السريع.`;
+        intent = "استفسار قبل الشراء";
+        topic = "أسعار ومناطق التوصيل";
+        sentiment = "إيجابي";
+      } else {
+        gapDetected = true;
+        reply = `أهلاً بك يا غالي! ما لقيت منتج مطابق تماماً لـ "${q}" في الكتالوج الحالي، بس بتقدر تتصفح الأقسام أو تتواصل معنا عبر زر الواتساب بالأسفل لنوفرلك إياه مخصوص!`;
+        intent = "استفسار قبل الشراء";
+        topic = "منتجات غير متوفرة / فجوات";
+      }
+    }
+  }
+
   msgs.innerHTML += `<div style="background:#1e293b;padding:8px 12px;border-radius:12px;">${reply}</div>`;
   msgs.scrollTop = msgs.scrollHeight;
+  speakArabicText(reply);
+
+  // Save Customer Intelligence log
+  ACTIVE_STORE.aiChatLogs = ACTIVE_STORE.aiChatLogs || [];
+  ACTIVE_STORE.aiChatLogs.unshift({
+    id: "LOG-" + Date.now(),
+    userId: CURRENT_USER ? CURRENT_USER.id : "GUEST",
+    userName: CURRENT_USER ? CURRENT_USER.name : "زائر",
+    query: q,
+    intent,
+    topic,
+    productName: prodMatchName,
+    gapDetected,
+    sentiment,
+    createdAt: new Date().toISOString()
+  });
+  if (ACTIVE_STORE.aiChatLogs.length > 200) ACTIVE_STORE.aiChatLogs.length = 200;
+  saveState(ACTIVE_STORE);
+}
+
+function openEndChatRatingModal() {
+  document.getElementById("app-modal-root").innerHTML = `
+    <div class="modal-overlay"><div class="modal-box" style="max-width:480px;">
+      <h3 style="margin-top:0;color:var(--gold);">⭐ إنهاء المحادثة وتقييم الخدمة</h3>
+      <p style="font-size:13px;color:var(--muted);">رأيك يهمنا جداً لتطوير متجرنا ومساعدنا الذكي!</p>
+      <div style="padding:12px;background:#020617;border-radius:12px;border:1px solid var(--accent);margin-bottom:12px;">
+        <strong>1. تقييمك للمتجر بشكل عام والاقتراحات:</strong>
+        <select id="rate-store-stars">
+          <option value="5">⭐⭐⭐⭐⭐ (5/5 ممتاز)</option>
+          <option value="4">⭐⭐⭐⭐ (4/5 جيد جداً)</option>
+          <option value="3">⭐⭐⭐ (3/5 مقبول)</option>
+          <option value="2">⭐⭐ (2/5 يحتاج تحسين)</option>
+          <option value="1">⭐ (1/5 ضعيف)</option>
+        </select>
+        <textarea id="rate-store-comment" rows="2" placeholder="اكتب رأيك أو اقتراحك للمتجر..."></textarea>
+      </div>
+      <div style="padding:12px;background:#020617;border-radius:12px;border:1px solid #8b5cf6;">
+        <strong>2. تقييمك للمساعد الذكي:</strong>
+        <select id="rate-ai-stars">
+          <option value="5">⭐⭐⭐⭐⭐ (5/5 ممتاز)</option>
+          <option value="4">⭐⭐⭐⭐ (4/5 جيد جداً)</option>
+          <option value="3">⭐⭐⭐ (3/5 مقبول)</option>
+          <option value="2">⭐⭐ (2/5 يحتاج تحسين)</option>
+          <option value="1">⭐ (1/5 ضعيف)</option>
+        </select>
+        <textarea id="rate-ai-comment" rows="2" placeholder="اكتب رأيك في المساعد الذكي..."></textarea>
+      </div>
+      <div style="display:flex;gap:10px;margin-top:14px;">
+        <button class="btn3d btn-green" style="flex:1;justify-content:center;" onclick="submitEndChatRatings()">✅ إرسال التقييمين</button>
+        <button class="btn3d btn-red" onclick="closeAppModal()">إلغاء</button>
+      </div>
+    </div></div>`;
+}
+
+async function submitEndChatRatings() {
+  const baseUser = CURRENT_USER ? {
+    userId: CURRENT_USER.id,
+    userName: CURRENT_USER.name,
+    isGuest: false,
+    phone: CURRENT_USER.phone || "-",
+    email: CURRENT_USER.email || "-",
+    city: CURRENT_USER.city || "-",
+    country: CURRENT_USER.country || "-"
+  } : {
+    userId: "GUEST",
+    userName: "زائر",
+    isGuest: true,
+    phone: "-",
+    email: "-",
+    city: "-",
+    country: "-"
+  };
+  const now = new Date().toISOString();
+  ACTIVE_STORE.aiStoreRatings = ACTIVE_STORE.aiStoreRatings || [];
+  ACTIVE_STORE.aiAssistantRatings = ACTIVE_STORE.aiAssistantRatings || [];
+
+  ACTIVE_STORE.aiStoreRatings.unshift({
+    id: "SR-" + Date.now(),
+    ...baseUser,
+    rating: Number(document.getElementById("rate-store-stars").value || 5),
+    comment: document.getElementById("rate-store-comment").value.trim() || "لا يوجد تعليق",
+    createdAt: now
+  });
+  ACTIVE_STORE.aiAssistantRatings.unshift({
+    id: "AR-" + (Date.now() + 1),
+    ...baseUser,
+    rating: Number(document.getElementById("rate-ai-stars").value || 5),
+    comment: document.getElementById("rate-ai-comment").value.trim() || "لا يوجد تعليق",
+    createdAt: now
+  });
+  await saveState(ACTIVE_STORE);
+  closeAppModal();
+  document.getElementById("ai-chat-win").classList.add("hidden");
+  show3DAlert("شكراً لك!", "تم استلام تقييمك للمتجر وللمساعد الذكي بنجاح.", "success");
 }
 
 function handoffToWhatsApp() {
-  const wa = ACTIVE_STORE.aiAssistant?.whatsapp || ACTIVE_STORE.whatsapp || "962787774183";
+  const wa = (ACTIVE_STORE.whatsappOrderNumbers && ACTIVE_STORE.whatsappOrderNumbers[0]) || ACTIVE_STORE.aiAssistant?.whatsapp || ACTIVE_STORE.whatsapp || "962787774183";
   window.open(`https://wa.me/${wa}?text=${encodeURIComponent("مرحباً، أحتاج مساعدة من متجر " + ACTIVE_STORE.nameAr)}`, "_blank");
+}
+
+// 3D GM & EMPLOYEE ROBOT ASSISTANT
+function toggleGmRobot() {
+  if (!CURRENT_USER || CURRENT_USER.role === "customer") return;
+  const w = document.getElementById("gm-robot-win");
+  w.classList.toggle("hidden");
+  const msgs = document.getElementById("gm-robot-messages");
+  if (!msgs.innerHTML) {
+    msgs.innerHTML = `<div style="background:#1e293b;padding:8px 12px;border-radius:12px;">أهلاً ${CURRENT_USER.name}! أنا روبوت مساعد الإدارة 3D 🤖. فاهم كل أزرار وصلاحيات لوحة التحكم! اسألني مثلاً: "كيف أضيف منتج؟" أو "كيف أصدر قاعدة البيانات؟" ورح أمشي معك خطوة بخطوة.</div>`;
+  }
+}
+
+function sendGmRobotMessage() {
+  const inp = document.getElementById("gm-robot-input");
+  const q = inp.value.trim();
+  if (!q) return;
+  inp.value = "";
+  const msgs = document.getElementById("gm-robot-messages");
+  msgs.innerHTML += `<div style="background:#d97706;padding:8px 12px;border-radius:12px;align-self:flex-end;">${q}</div>`;
+
+  let reply = "";
+  if (/منتج|اضيف منتج|تعديل منتج/.test(q)) {
+    reply = `بكل سرور! لإضافة أو تعديل منتج اتبع معي الخطوات:<br>1. افتح **لوحة التحكم** واضغط على أول زر **📦 إضافة وتعديل المنتجات**.<br>2. عبّئ الاسم، السعر، الكمية، والتفاصيل، وارفع الصورة.<br>3. اضغط **💾 حفظ المنتج**.<br>جرّبها الآن وأخبرني إذا تم النشر بنجاح أو ظهرت لك أي رسالة!`;
+  } else if (/صلاحيات|موظف|مستخدم/.test(q)) {
+    reply = `لإدارة صلاحيات الموظفين:<br>1. ادخل زر **🛡️ المستخدمون والصلاحيات**.<br>2. أنشئ الموظف وحدد الأزرار المسموح له بها فقط.<br>3. الموظف يرى فقط الأزرار المفعّلة له عند دخوله. هل تحتاج مساعدة في صلاحية معينة؟`;
+  } else if (/تقييم|التقييمات/.test(q)) {
+    reply = `من زر **⭐ التقييمات** تقدر تشوف 3 أقسام: المعلقة (للقبول/الرفض/المعاينة)، السلبية (للتواصل مع العميل بالواتساب)، وكل التقييمات (للتعديل والحذف).`;
+  } else if (/واتس|whatsapp/i.test(q)) {
+    reply = `عندك زرين للواتساب:<br>• **طلب عن طريق WhatsApp**: لإضافة أرقام الاستقبال.<br>• **WhatsApp Order**: لتأكيد الطلبات الواردة، ثم تأكيد الاستلام لترحيلها للمبيعات والجرد والطباعة!`;
+  } else if (/قاعدة|نسخة|ssdb|تصدير/.test(q)) {
+    reply = `لتصدير نسخة احتياطية مشفرة:<br>1. افتح زر **💾 قاعدة البيانات (.ssdb)**.<br>2. اكتب كلمة سر التصدير واضغط **📤 تصدير (.ssdb)**.<br>احتفظ بالملف وكلمة السر بأمان!`;
+  } else if (/فاتور|طباع/.test(q)) {
+    reply = `من زر **🖨️ الفواتير والنماذج** ابحث برقم الفاتورة أو التاريخ أو اسم العميل، واختر طباعة **A4** أو **حرارية 80mm** أو حفظ **PDF**!`;
+  } else {
+    reply = `أهلاً بك! أنا معك في كل خطوة بلوحة التحكم (المنتجات، الطلبات، WhatsApp Order، التقييمات، التقارير، الفواتير، التوصيل، طرق الدفع، وقاعدة البيانات). احكيلي اسم الزر أو المشكلة وبشرحلك إياها فوراً!`;
+  }
+  msgs.innerHTML += `<div style="background:#1e293b;padding:8px 12px;border-radius:12px;">${reply}</div>`;
+  msgs.scrollTop = msgs.scrollHeight;
+  speakArabicText(reply);
+}
+
+// ============================================================================
+// GOOGLE / EMAIL AUTH, FORGOT PASSWORD & DEVELOPER STUDIO UI PATCH
+// ============================================================================
+function openEmailSocialLoginModal() {
+  document.getElementById("app-modal-root").innerHTML = `
+    <div class="modal-overlay"><div class="modal-box" style="max-width:440px;">
+      <h3 style="margin-top:0;color:var(--accent);">📧 المتابعة بحساب Google / Gmail أو البريد</h3>
+      <button class="btn3d btn-purple" style="width:100%;justify-content:center;margin-bottom:12px;" onclick="continueWithGoogleAuth()">🔵 المتابعة السريعة عبر Google / Gmail</button>
+      <hr style="border-color:#1e293b;margin:12px 0;" />
+      <label>أو أدخل بريدك الإلكتروني مباشرة (Gmail / Outlook / أي بريد):</label>
+      <input id="soc-email" type="email" placeholder="name@gmail.com" />
+      <label>الاسم (في حال كان حساباً جديداً)</label>
+      <input id="soc-name" placeholder="اسمك الكامل" />
+      <label>كلمة المرور (أو اتركها لتوليد دخول سريع)</label>
+      <input id="soc-pass" type="password" placeholder="••••••••" />
+      <div style="display:flex;gap:10px;margin-top:14px;">
+        <button class="btn3d btn-green" style="flex:1;justify-content:center;" onclick="continueWithEmailDirect()">✅ دخول / تسجيل بالبريد</button>
+        <button class="btn3d btn-red" onclick="closeAppModal()">إلغاء</button>
+      </div>
+    </div></div>`;
+}
+
+async function continueWithGoogleAuth() {
+  if (typeof firebase !== "undefined" && firebase.auth) {
+    try {
+      const provider = new firebase.auth.GoogleAuthProvider();
+      const res = await firebase.auth().signInWithPopup(provider);
+      const gUser = res.user;
+      if (gUser && gUser.email) {
+        await finalizeEmailAuthUser(gUser.email, gUser.displayName || gUser.email.split("@")[0], gUser.photoURL || "");
+        return;
+      }
+    } catch (e) {
+      console.warn("Google popup fallback to email entry:", e);
+    }
+  }
+  openEmailSocialLoginModal();
+  show3DAlert("المتابعة بالبريد", "أدخل بريد Gmail الخاص بك أدناه لإتمام الدخول أو التسجيل فوراً.", "info");
+}
+
+async function continueWithEmailDirect() {
+  const email = document.getElementById("soc-email").value.trim().toLowerCase();
+  const name = document.getElementById("soc-name").value.trim();
+  const pass = document.getElementById("soc-pass").value;
+  if (!email || !email.includes("@")) return show3DAlert("تنبيه", "أدخل بريداً إلكترونياً صحيحاً.", "warning");
+  await finalizeEmailAuthUser(email, name || email.split("@")[0], "", pass);
+}
+
+async function finalizeEmailAuthUser(email, name, avatarUrl, customPass) {
+  let user = ACTIVE_STORE.users.find(x => x.email && x.email.toLowerCase() === email.toLowerCase());
+  if (!user) {
+    user = {
+      id: "U-" + Date.now(),
+      username: email.split("@")[0] + "_" + Math.floor(10 + Math.random() * 89),
+      password: customPass || ("EM@" + Math.floor(1000 + Math.random() * 9000)),
+      role: "customer",
+      name: name || email.split("@")[0],
+      email,
+      phone: "",
+      country: "الأردن",
+      city: "عمان",
+      gender: "ذكر",
+      avatar: avatarUrl || "",
+      blocked: false,
+      permissions: []
+    };
+    ACTIVE_STORE.users.push(user);
+    await saveState(ACTIVE_STORE);
+  }
+  if (user.blocked) return show3DAlert("حساب محظور", "تم حظر هذا الحساب من قبل إدارة المتجر.", "error");
+  CURRENT_USER = user;
+  localStorage.setItem(STORAGE_KEYS.CURRENT_USER, JSON.stringify({ storeId: ACTIVE_STORE.storeId, userId: user.id }));
+  closeAppModal();
+  renderHeader();
+  show3DAlert("تم الدخول بنجاح", `مرحباً ${user.name}! تم ربط حسابك (${email}) بنجاح.`, "success");
+}
+
+function openForgotCredentialsModal() {
+  document.getElementById("app-modal-root").innerHTML = `
+    <div class="modal-overlay"><div class="modal-box" style="max-width:440px;">
+      <h3 style="margin-top:0;color:var(--gold);">🔑 استرجاع اسم المستخدم أو كلمة المرور</h3>
+      <p style="font-size:13px;color:var(--muted);">أدخل البريد الإلكتروني المسجل بحسابك لإظهار اسم المستخدم الحالي وإرسال رابط تغيير كلمة المرور:</p>
+      <label>البريد الإلكتروني المسجل *</label>
+      <input id="rec-email" type="email" placeholder="example@gmail.com" />
+      <div style="display:flex;gap:10px;margin-top:14px;">
+        <button class="btn3d btn-blue" style="flex:1;justify-content:center;" onclick="sendRecoveryLink()">📩 إرسال رابط الاسترجاع</button>
+        <button class="btn3d btn-red" onclick="closeAppModal()">إلغاء</button>
+      </div>
+      <div id="rec-result-box" class="hidden" style="margin-top:14px;padding:12px;background:#020617;border-radius:12px;border:1px solid var(--green);"></div>
+    </div></div>`;
+}
+
+function sendRecoveryLink() {
+  const email = document.getElementById("rec-email").value.trim().toLowerCase();
+  const user = ACTIVE_STORE.users.find(x => x.email && x.email.toLowerCase() === email);
+  if (!user) return show3DAlert("غير موجود", "لم نجد حساباً مسجلاً بهذا البريد الإلكتروني.", "error");
+
+  if (typeof firebase !== "undefined" && firebase.auth) {
+    try { firebase.auth().sendPasswordResetEmail(email).catch(() => {}); } catch (e) {}
+  }
+  const box = document.getElementById("rec-result-box");
+  box.classList.remove("hidden");
+  box.innerHTML = `
+    <p style="margin:0 0 8px;">✅ تم التحقق من حسابك! اسم المستخدم الحالي هو: <strong style="color:var(--accent);">${user.username}</strong></p>
+    <label>أدخل كلمة المرور الجديدة لتطبيقها فوراً:</label>
+    <input id="rec-new-pass" type="password" placeholder="كلمة المرور الجديدة" />
+    <button class="btn3d btn-green" style="width:100%;justify-content:center;margin-top:10px;" onclick="applyRecoveredPassword('${user.id}')">💾 حفظ كلمة المرور الجديدة</button>
+  `;
+}
+
+async function applyRecoveredPassword(uid) {
+  const np = document.getElementById("rec-new-pass").value;
+  if (!np || np.length < 4) return show3DAlert("تنبيه", "أدخل كلمة مرور من 4 أحرف على الأقل.", "warning");
+  const u = ACTIVE_STORE.users.find(x => x.id === uid);
+  if (u) {
+    u.password = np;
+    await saveState(ACTIVE_STORE);
+    closeAppModal();
+    show3DAlert("تم التحديث", `تم تغيير كلمة المرور لحساب (${u.username}) بنجاح! يمكنك تسجيل الدخول الآن.`, "success");
+  }
+}
+
+function applyCustomUiPatch() {
+  let stEl = document.getElementById("ssupd-custom-style");
+  if (!stEl) {
+    stEl = document.createElement("style");
+    stEl.id = "ssupd-custom-style";
+    document.head.appendChild(stEl);
+  }
+  stEl.textContent = ACTIVE_STORE?.customCssPatch || "";
 }
 
 // ============================================================================
@@ -835,6 +1262,7 @@ function checkApiUpdatesForStore() {
 }
 
 function trigger3DUpdateModal(upd) {
+  window.__PENDING_SSUPD = upd;
   const root = document.getElementById("app-modal-root");
   root.innerHTML = `
     <div class="modal-overlay"><div class="modal-box" style="max-width:480px;text-align:center;">
@@ -849,12 +1277,15 @@ function trigger3DUpdateModal(upd) {
   setTimeout(() => {
     const b = document.getElementById("btn-finish-upd");
     if (b) b.classList.remove("hidden");
-  }, 3000);
+  }, 2500);
 }
 
 async function finishSystemUpdate(ver, themeOv) {
   ACTIVE_STORE.apiVersion = ver;
   if (themeOv) ACTIVE_STORE.theme = themeOv;
+  if (window.__PENDING_SSUPD?.patchPayload?.customCssPatch) {
+    ACTIVE_STORE.customCssPatch = window.__PENDING_SSUPD.patchPayload.customCssPatch;
+  }
   await saveState(ACTIVE_STORE);
   location.reload();
 }
@@ -1036,4 +1467,141 @@ async function sendCartWhatsApp(city, subtotal, deliveryFee) {
   const waUrl = `https://wa.me/${num}?text=${msg}`;
   const pop = window.open(waUrl, "_blank");
   if (!pop) window.location.href = waUrl;
+}
+
+
+/* ===== Storefront Notification Bell (Pending Orders + Admin Hints) ===== */
+function getStoreNotificationsSummary() {
+  if (!ACTIVE_STORE || !CURRENT_USER || CURRENT_USER.role === "customer") {
+    return { pendingOrders: [], pendingWaOrders: [], unreadHints: [], allHints: [], totalCount: 0 };
+  }
+  const pendingOrders = (ACTIVE_STORE.orders || []).filter(o => o.status === "pending");
+  const pendingWaOrders = (ACTIVE_STORE.whatsappOrders || []).filter(o => o.status === "pending");
+  const allHints = (ACTIVE_STORE.storeNotifications || []).slice().sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+  const uid = CURRENT_USER.id;
+  const unreadHints = allHints.filter(h => !(Array.isArray(h.readBy) && h.readBy.includes(uid)));
+  const totalCount = pendingOrders.length + pendingWaOrders.length + unreadHints.length;
+  return { pendingOrders, pendingWaOrders, unreadHints, allHints, totalCount };
+}
+
+function updateNotificationBellUI() {
+  const btn = document.getElementById("btn-store-notifications");
+  const badge = document.getElementById("notif-badge-count");
+  if (!btn || !badge) return;
+  if (!CURRENT_USER || CURRENT_USER.role === "customer") {
+    btn.classList.add("hidden");
+    return;
+  }
+  btn.classList.remove("hidden");
+  const { totalCount } = getStoreNotificationsSummary();
+  if (totalCount > 0) {
+    btn.classList.add("has-new");
+    badge.textContent = totalCount > 99 ? "99+" : String(totalCount);
+    badge.classList.remove("hidden");
+  } else {
+    btn.classList.remove("has-new");
+    badge.classList.add("hidden");
+  }
+}
+
+function openNotificationsModal() {
+  if (!CURRENT_USER || CURRENT_USER.role === "customer") return;
+  const { pendingOrders, pendingWaOrders, unreadHints, allHints, totalCount } = getStoreNotificationsSummary();
+  const uid = CURRENT_USER.id;
+
+  const ordersHtml = pendingOrders.map(o => `
+    <div onclick="jumpToNotificationOrder('pending_orders', '${o.id}')" style="cursor:pointer;padding:10px 12px;border-radius:12px;background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.45);margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;gap:10px;">
+      <div>
+        <strong style="color:#fbbf24;">⏳ طلب متجر معلق: ${o.id}</strong>
+        <div style="font-size:12px;color:#cbd5e1;">العميل: ${o.customerName} (${o.city || "-"}) — الإجمالي: ${(Number(o.subtotal||0)+Number(o.deliveryFee||0)).toFixed(2)} د.أ</div>
+        <small style="color:#94a3b8;">بانتظار التأكيد أو الإلغاء — اضغط للانتقال للطلب</small>
+      </div>
+      <span style="font-size:18px;">➡️</span>
+    </div>
+  `).join("");
+
+  const waHtml = pendingWaOrders.map(o => `
+    <div onclick="jumpToNotificationOrder('whatsapp_order_mgmt', '${o.id}')" style="cursor:pointer;padding:10px 12px;border-radius:12px;background:rgba(16,185,129,0.12);border:1px solid rgba(16,185,129,0.45);margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;gap:10px;">
+      <div>
+        <strong style="color:#34d399;">💬 طلب واتساب معلق: ${o.id}</strong>
+        <div style="font-size:12px;color:#cbd5e1;">العميل: ${o.customerName} (${o.city || "-"}) — الإجمالي: ${Number(o.total||0).toFixed(2)} د.أ</div>
+        <small style="color:#94a3b8;">بانتظار التأكيد أو الإلغاء — اضغط للانتقال للطلب</small>
+      </div>
+      <span style="font-size:18px;">➡️</span>
+    </div>
+  `).join("");
+
+  const hintsHtml = allHints.slice(0, 20).map(h => {
+    const isRead = Array.isArray(h.readBy) && h.readBy.includes(uid);
+    const srcLabel = h.source === "updates" ? "🚀 بوابة التحديثات" : "🛡️ بوابة التراخيص";
+    return `
+      <div onclick="markStoreHintRead('${h.id}')" style="cursor:pointer;padding:10px 12px;border-radius:12px;background:${isRead ? "rgba(30,41,59,0.5)" : "rgba(56,189,248,0.15)"};border:1px solid ${isRead ? "#334155" : "#38bdf8"};margin-bottom:8px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+          <strong style="color:${isRead ? "#94a3b8" : "#38bdf8"};">${isRead ? "📌" : "🆕"} ${h.title || "إشعار إداري"}</strong>
+          <small style="color:#94a3b8;">${srcLabel} | ${new Date(h.createdAt).toLocaleString("ar-JO")}</small>
+        </div>
+        <div style="font-size:13px;margin-top:5px;color:#f8fafc;">${h.message}</div>
+        ${!isRead ? `<small style="color:#fbbf24;">اضغط لتحديد الإشعار كمقروء</small>` : ""}
+      </div>
+    `;
+  }).join("");
+
+  openModal(`
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+      <h2 style="margin:0;color:var(--gold);">🔔 مركز الإشعارات والتنبيهات (${totalCount})</h2>
+      ${unreadHints.length ? `<button class="btn3d btn-blue" style="padding:6px 12px;font-size:12px;" onclick="markAllStoreHintsRead()">✅ تحديد التلميحات كمقروءة</button>` : ""}
+    </div>
+    <p style="font-size:12px;color:#94a3b8;margin-top:6px;">اضغط على أي طلب معلق للانتقال مباشرة إلى موقعه في لوحة التحكم واتخاذ الإجراء المناسب.</p>
+    <div style="max-height:420px;overflow-y:auto;margin-top:10px;">
+      ${(ordersHtml || waHtml) ? `<h4 style="margin:8px 0;color:#fbbf24;">📦 طلبات بانتظار التأكيد أو الإلغاء (${pendingOrders.length + pendingWaOrders.length})</h4>${ordersHtml}${waHtml}` : ""}
+      ${hintsHtml ? `<h4 style="margin:12px 0 8px;color:#38bdf8;">💡 تلميحات وإشعارات الإدارة (${allHints.length})</h4>${hintsHtml}` : ""}
+      ${(!ordersHtml && !waHtml && !hintsHtml) ? `<div style="text-align:center;padding:24px;color:#94a3b8;">لا توجد إشعارات أو طلبات معلقة حالياً 🎉</div>` : ""}
+    </div>
+  `);
+}
+
+function jumpToNotificationOrder(tabId, orderId) {
+  closeModal();
+  if (typeof toggleDashboardView === "function") {
+    ACTIVE_DASH_TAB = tabId;
+    toggleDashboardView(true);
+    setTimeout(() => {
+      const row = document.querySelector(`tr[data-order-id="${orderId}"]`);
+      if (row) {
+        row.scrollIntoView({ behavior: "smooth", block: "center" });
+        row.classList.add("notif-row-highlight");
+      }
+    }, 250);
+  }
+}
+
+async function markStoreHintRead(notifId) {
+  if (!CURRENT_USER || !ACTIVE_STORE) return;
+  const list = ACTIVE_STORE.storeNotifications || [];
+  const item = list.find(h => h.id === notifId);
+  if (item) {
+    if (!Array.isArray(item.readBy)) item.readBy = [];
+    if (!item.readBy.includes(CURRENT_USER.id)) {
+      item.readBy.push(CURRENT_USER.id);
+      await saveState(ACTIVE_STORE);
+    }
+  }
+  updateNotificationBellUI();
+  openNotificationsModal();
+}
+
+async function markAllStoreHintsRead() {
+  if (!CURRENT_USER || !ACTIVE_STORE) return;
+  const list = ACTIVE_STORE.storeNotifications || [];
+  let changed = false;
+  list.forEach(item => {
+    if (!Array.isArray(item.readBy)) item.readBy = [];
+    if (!item.readBy.includes(CURRENT_USER.id)) {
+      item.readBy.push(CURRENT_USER.id);
+      changed = true;
+    }
+  });
+  if (changed) await saveState(ACTIVE_STORE);
+  updateNotificationBellUI();
+  openNotificationsModal();
 }

@@ -3,20 +3,60 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>بوابة إصدار التحديثات و الـ API | SmartStore 3D Updates</title>
+  <title>بوابة إصدار التحديثات و المطور | SmartStore 3D Updates</title>
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&display=swap" rel="stylesheet">
-  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js">
+function openSendNotificationModal() {
+  const reg = getRegistry();
+  const sel = document.getElementById("pn-target");
+  if (!sel) return;
+  sel.innerHTML = `<option value="ALL">🌐 كل المتاجر (${Object.keys(reg.stores || {}).length})</option>` +
+    Object.values(reg.stores || {}).map(s => `<option value="${s.storeId}">${s.storeId} — ${s.nameAr}</option>`).join("");
+  document.getElementById("pn-title").value = "تلميح من بوابة التحديثات";
+  document.getElementById("pn-msg").value = "";
+  document.getElementById("portal-notif-modal").classList.remove("hidden");
+}
+
+async function sendPortalNotification() {
+  const target = document.getElementById("pn-target").value;
+  const title = document.getElementById("pn-title").value.trim() || "إشعار إداري";
+  const message = document.getElementById("pn-msg").value.trim();
+  if (!message) return show3DAlert("تنبيه", "يرجى كتابة نص الرسالة أولاً.", "warning");
+  const reg = getRegistry();
+  const targets = target === "ALL" ? Object.keys(reg.stores || {}) : [target];
+  let sentCount = 0;
+  targets.forEach(sid => {
+    const st = reg.stores[sid];
+    if (!st) return;
+    if (!Array.isArray(st.storeNotifications)) st.storeNotifications = [];
+    st.storeNotifications.unshift({
+      id: "NTF-" + Date.now() + "-" + Math.random().toString(36).slice(2, 6),
+      title,
+      message,
+      source: "updates",
+      createdAt: new Date().toISOString(),
+      readBy: []
+    });
+    sentCount++;
+  });
+  await saveRegistry(reg);
+  document.getElementById("portal-notif-modal").classList.add("hidden");
+  show3DAlert("تم الإرسال بنجاح!", `تم إرسال الإشعار إلى ${sentCount} متجر وسيرى المدير والموظفون جرس الإشعارات مضيئاً.`, "success");
+}
+
+</script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
   <script src="shared-core.js"></script>
   <style>
     * { box-sizing: border-box; font-family: 'Cairo', sans-serif; }
     body { margin: 0; background: radial-gradient(circle at top left, #312e81, #020617 70%); color: #f8fafc; min-height: 100vh; display: flex; flex-direction: column; }
-    .container { max-width: 1100px; margin: 0 auto; padding: 20px; width: 100%; flex: 1; }
+    .container { max-width: 1180px; margin: 0 auto; padding: 20px; width: 100%; flex: 1; }
     .glass3d { background: linear-gradient(145deg, rgba(30,41,59,0.9), rgba(15,23,42,0.95)); border: 1px solid rgba(139,92,246,0.35); border-radius: 20px; padding: 22px; box-shadow: 0 20px 45px rgba(0,0,0,0.55); margin-bottom: 18px; }
-    .btn3d { border: none; border-radius: 14px; padding: 12px 20px; font-weight: 700; cursor: pointer; color: #fff; display: inline-flex; align-items: center; gap: 8px; box-shadow: 0 6px 0 rgba(0,0,0,0.4); font-size: 14px; }
+    .btn3d { border: none; border-radius: 14px; padding: 11px 18px; font-weight: 700; cursor: pointer; color: #fff; display: inline-flex; align-items: center; gap: 8px; box-shadow: 0 6px 0 rgba(0,0,0,0.4); font-size: 14px; }
     .btn-purple { background: linear-gradient(135deg, #8b5cf6, #6d28d9); }
     .btn-green { background: linear-gradient(135deg, #10b981, #059669); }
     .btn-blue { background: linear-gradient(135deg, #0284c7, #2563eb); }
+    .btn-gold { background: linear-gradient(135deg, #d97706, #b45309); }
     .btn-red { background: linear-gradient(135deg, #ef4444, #b91c1c); }
     input, select, textarea { width: 100%; padding: 11px 14px; border-radius: 12px; border: 1px solid #334155; background: #020617; color: #f8fafc; font-size: 14px; margin-top: 6px; }
     label { font-size: 13px; color: #94a3b8; font-weight: 600; display: block; margin-top: 12px; }
@@ -25,6 +65,7 @@
     table { width: 100%; border-collapse: collapse; margin-top: 12px; }
     th, td { padding: 10px; border-bottom: 1px solid #1e293b; text-align: right; font-size: 13px; }
     th { background: #1e293b; color: #c084fc; }
+    .tab-bar { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 16px; }
     footer { text-align: center; padding: 18px; background: rgba(15,23,42,0.9); border-top: 1px solid #1e293b; font-size: 13px; color: #94a3b8; }
   </style>
 </head>
@@ -33,12 +74,13 @@
 <div class="container">
   <div class="glass3d" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
     <div>
-      <h1 style="margin:0;font-size:22px;color:#c084fc;">🚀 بوابة إصدار التحديثات و الـ API | SmartStore 3D Updates</h1>
-      <small style="color:#94a3b8;">إطلاق تحديثات إجبارية أو اختيارية عبر الـ API أو تصدير حزمة (.ssupd) دون المساس ببيانات المتجر</small>
+      <h1 style="margin:0;font-size:22px;color:#c084fc;">🚀 بوابة التحديثات والمطور الذكي | SmartStore 3D Updates</h1>
+      <small style="color:#94a3b8;">إطلاق تحديثات API / .ssupd وتخصيص التصميم بالذكاء الاصطناعي دون المساس بأي بيانات أو منتجات أو طلبات</small>
     </div>
-    <div style="display:flex;gap:10px;">
+    <div style="display:flex;gap:10px;flex-wrap:wrap;">
       <a href="index.html" class="btn3d btn-blue" style="text-decoration:none;">🛒 المتجر</a>
       <a href="licensing.html" class="btn3d btn-green" style="text-decoration:none;">🛡️ التراخيص</a>
+      <button id="btn-send-notif-up" class="btn3d btn-gold hidden" onclick="openSendNotificationModal()">🔔 إرسال إشعار</button>
       <button id="btn-logout-up" class="btn3d btn-red hidden" onclick="location.reload()">🚪 خروج</button>
     </div>
   </div>
@@ -54,52 +96,148 @@
     <p style="font-size:12px;color:#64748b;text-align:center;margin-top:12px;">الافتراضي: update_admin / Update@2026</p>
   </div>
 
-  <!-- Main Updates Builder -->
+  <!-- Main Updates Portal -->
   <div id="up-main" class="hidden">
-    <div class="glass3d">
-      <h2 style="margin-top:0;color:#c084fc;">⚙️ إنشاء وإطلاق تحديث جديد (API & .ssupd Package)</h2>
-      <div class="grid2">
-        <div>
-          <label>رقم الإصدار (Version)</label>
-          <input id="upd-ver" value="1.2.0" />
-          <label>المتجر المستهدف</label>
-          <select id="upd-target"></select>
-          <label>نوع التحديث</label>
-          <select id="upd-type">
-            <option value="mandatory">🔴 تحديث إجباري مباشر (Mandatory API)</option>
-            <option value="optional">🟢 تحديث اختياري (Optional API)</option>
-          </select>
+    <!-- Change Portal Credentials Bar -->
+    <div class="glass3d" style="display:flex;flex-wrap:wrap;gap:12px;align-items:end;justify-content:space-between;">
+      <div style="display:flex;gap:12px;flex-wrap:wrap;flex:1;">
+        <div style="flex:1;min-width:180px;"><label style="margin-top:0;">تغيير اسم مستخدم بوابة التحديثات</label><input id="new-up-user" placeholder="اسم المستخدم الجديد" /></div>
+        <div style="flex:1;min-width:180px;"><label style="margin-top:0;">تغيير كلمة مرور بوابة التحديثات</label><input id="new-up-pass" type="password" placeholder="كلمة المرور الجديدة" /></div>
+      </div>
+      <button class="btn3d btn-gold" onclick="updateUpdatesCredentials()">💾 حفظ بيانات الدخول</button>
+    </div>
+
+    <div class="tab-bar">
+      <button class="btn3d btn-purple" onclick="switchUpdTab('standard')">📡 إطلاق تحديث قياسي (.ssupd / API)</button>
+      <button class="btn3d btn-blue" onclick="switchUpdTab('developer')">👨‍💻 المطور (تعديل الواجهات بالذكاء الاصطناعي بدون كود)</button>
+    </div>
+
+    <!-- TAB 1: Standard Updates -->
+    <div id="tab-standard">
+      <div class="glass3d">
+        <h2 style="margin-top:0;color:#c084fc;">⚙️ إنشاء وإطلاق تحديث جديد (API & .ssupd Package)</h2>
+        <div class="grid2">
+          <div>
+            <label>رقم الإصدار (Version)</label>
+            <input id="upd-ver" value="1.3.0" />
+            <label>المتجر المستهدف</label>
+            <select id="upd-target"></select>
+            <label>نوع التحديث</label>
+            <select id="upd-type">
+              <option value="mandatory">🔴 تحديث إجباري مباشر (Mandatory API)</option>
+              <option value="optional">🟢 تحديث اختياري (Optional API)</option>
+            </select>
+          </div>
+          <div>
+            <label>عنوان التحديث (عربي)</label>
+            <input id="upd-title-ar" value="تحديث الحماية وتحسين واجهة 3D" />
+            <label>عنوان التحديث (إنجليزي)</label>
+            <input id="upd-title-en" value="Security Patch & 3D UI Enhancement" />
+            <label>تحسين شكل المتجر (Theme Override)</label>
+            <select id="upd-theme">
+              <option value="">-- بدون تغيير التصميم --</option>
+              <option value="cyber3d">Cyber Neon 3D</option>
+              <option value="gold3d">Royal Gold 3D</option>
+              <option value="emerald3d">Emerald Glass 3D</option>
+              <option value="minimal3d">Minimalist 3D</option>
+            </select>
+          </div>
         </div>
-        <div>
-          <label>عنوان التحديث (عربي)</label>
-          <input id="upd-title-ar" value="تحديث الحماية وتحسين واجهة 3D" />
-          <label>عنوان التحديث (إنجليزي)</label>
-          <input id="upd-title-en" value="Security Patch & 3D UI Enhancement" />
-          <label>تحسين شكل المتجر (Theme Override)</label>
-          <select id="upd-theme">
-            <option value="">-- بدون تغيير التصميم --</option>
-            <option value="cyber3d">Cyber Neon 3D</option>
-            <option value="gold3d">Royal Gold 3D</option>
-            <option value="emerald3d">Emerald Glass 3D</option>
-            <option value="minimal3d">Minimalist 3D</option>
-          </select>
+        <label>أهم الميزات والتحسينات (تظهر للعميل قبل التحديث)</label>
+        <textarea id="upd-notes" rows="3">• رفع مستوى الحماية وتشفير البيانات دون حذف أو تعديل أي منتجات أو حسابات أو طلبات.
+• تحسين سرعة الاستجابة وتفعيل ميزات جديدة في لوحة التحكم.</textarea>
+        <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:18px;">
+          <button class="btn3d btn-purple" onclick="pushApiUpdate()">📡 إطلاق التحديث عبر الـ API مباشرة</button>
+          <button class="btn3d btn-green" onclick="exportSsupdFile()">📦 توليد وتنزيل ملف التحديث (.ssupd) للـ USB / اليدوي</button>
         </div>
       </div>
-      <label>أهم الميزات والتحسينات (تظهر للعميل قبل التحديث)</label>
-      <textarea id="upd-notes" rows="3">• رفع مستوى الحماية وتشفير البيانات دون حذف أو تعديل أي بيانات.
-• تحسين سرعة الاستجابة وتفعيل ميزات جديدة في لوحة التحكم.</textarea>
-      <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:18px;">
-        <button class="btn3d btn-purple" onclick="pushApiUpdate()">📡 إطلاق التحديث عبر الـ API مباشرة</button>
-        <button class="btn3d btn-green" onclick="exportSsupdFile()">📦 توليد وتنزيل ملف التحديث (.ssupd) للـ USB / اليدوي</button>
+
+      <div class="glass3d">
+        <h3 style="margin-top:0;color:#38bdf8;">📜 سجل التحديثات الصادرة</h3>
+        <table>
+          <thead><tr><th>الإصدار</th><th>المستهدف</th><th>النوع</th><th>العنوان</th><th>التاريخ</th></tr></thead>
+          <tbody id="upd-history"></tbody>
+        </table>
       </div>
     </div>
 
-    <div class="glass3d">
-      <h3 style="margin-top:0;color:#38bdf8;">📜 سجل التحديثات الصادرة</h3>
-      <table>
-        <thead><tr><th>الإصدار</th><th>المستهدف</th><th>النوع</th><th>العنوان</th><th>التاريخ</th></tr></thead>
-        <tbody id="upd-history"></tbody>
-      </table>
+    <!-- TAB 2: Developer Visual Studio -->
+    <div id="tab-developer" class="hidden">
+      <div class="glass3d">
+        <h2 style="margin-top:0;color:#38bdf8;">👨‍💻 قسم المطور — تعديل واجهة المتجر ولوحة التحكم بدون كود</h2>
+        <p style="color:#94a3b8;font-size:13px;">اكتب التعديل المطلوب بالعربية أو العامية، أو استخدم أدوات التصميم المباشر. التحديث الناتج يعدّل الشكل والأدوات فقط ولا يمس أي منتجات أو حسابات عملاء أو تقارير أو طلبات.</p>
+
+        <div class="grid2">
+          <div>
+            <label>الواجهة المستهدفة للتعديل</label>
+            <select id="dev-surface">
+              <option value="storefront">🛒 واجهة المتجر الرئيسية</option>
+              <option value="dashboard">🛡️ واجهة لوحة تحكم المدير العام</option>
+              <option value="both">🌐 الواجهتان معاً</option>
+            </select>
+
+            <label>المتجر المستهدف</label>
+            <select id="dev-target"></select>
+
+            <label>مفتاح Gemini API (اختياري — للاتصال المباشر مع Gemini عند توفر الإنترنت)</label>
+            <input id="dev-gemini-key" type="password" placeholder="AIza... (اختياري؛ يعمل المحرك الذكي المدمج بدونه أيضاً)" />
+          </div>
+          <div>
+            <label>أدوات التصميم السريع (بدون كود)</label>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+              <div><small>لون التمييز:</small><input type="color" id="dev-accent" value="#38bdf8" oninput="updateDevCssFromControls()" /></div>
+              <div><small>لون الأزرار:</small><input type="color" id="dev-btn-col" value="#10b981" oninput="updateDevCssFromControls()" /></div>
+              <div><small>انحناء الأزرار (px):</small><input type="number" id="dev-radius" value="14" min="0" max="40" oninput="updateDevCssFromControls()" /></div>
+              <div><small>حجم الخط العام (px):</small><input type="number" id="dev-font-size" value="15" min="12" max="22" oninput="updateDevCssFromControls()" /></div>
+            </div>
+          </div>
+        </div>
+
+        <label>🗣️ اكتب أمر التعديل باللغة العربية أو العامية (مثال: "كبّر الأزرار وخليها دائرية بلون ذهبي فخم وكبّر الخط"):</label>
+        <textarea id="dev-ai-prompt" rows="3" placeholder="اكتب وصف التعديل الذي تريده بالعربية أو العامية..."></textarea>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px;">
+          <button class="btn3d btn-purple" onclick="generateAiDevPatch()">🤖 توليد وتطبيق التعديل بالذكاء الاصطناعي</button>
+          <button class="btn3d btn-blue" onclick="refreshDevPreview()">👁️ تحديث المعاينة</button>
+        </div>
+
+        <label>الكود المولّد تلقائياً (CSS الآمن للواجهات):</label>
+        <textarea id="dev-generated-css" rows="4" style="font-family:monospace;direction:ltr;text-align:left;" oninput="refreshDevPreview()"></textarea>
+
+        <h4 style="margin:14px 0 6px;color:var(--gold);">👁️ معاينة مباشرة للتعديل:</h4>
+        <div id="dev-live-preview" style="padding:18px;border-radius:16px;background:#020617;border:2px solid var(--accent);">
+          <div id="dev-preview-inner">
+            <h3 style="margin-top:0;">بطاقة منتج / لوحة تحكم تجريبية</h3>
+            <p>هذا النص يعكس حجم الخط والتنسيق المباشر قبل التصدير.</p>
+            <button id="dev-prev-btn" class="btn3d btn-green">زر تجريبي للتنسيق</button>
+          </div>
+        </div>
+
+        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:16px;">
+          <button class="btn3d btn-green" onclick="exportDeveloperSsupd()">💾 حفظ وتصدير التحديث (.ssupd) للجهاز / USB</button>
+          <button class="btn3d btn-purple" onclick="pushDeveloperApiUpdate()">📡 إصدار التحديث مباشرة عبر السحابة (API)</button>
+          <button class="btn3d btn-gold" onclick="shareUpdateViaWhatsApp()">📲 إرسال إشعار/ملف التحديث عبر WhatsApp</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+<!-- Send Notification Modal -->
+<div id="portal-notif-modal" class="hidden" style="position:fixed;inset:0;background:rgba(2,6,23,0.82);backdrop-filter:blur(6px);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px;">
+  <div class="glass3d" style="max-width:520px;width:100%;border:2px solid #f59e0b;">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
+      <h3 style="margin:0;color:#fbbf24;">🔔 إرسال إشعار / تلميح للمتاجر</h3>
+      <button class="btn3d btn-red" style="padding:6px 12px;" onclick="document.getElementById('portal-notif-modal').classList.add('hidden')">✖</button>
+    </div>
+    <label>المتجر المستهدف</label>
+    <select id="pn-target"></select>
+    <label>عنوان الإشعار / التلميح</label>
+    <input id="pn-title" placeholder="مثال: تنبيه هام / نصيحة لتحسين المتجر" />
+    <label>نص الرسالة *</label>
+    <textarea id="pn-msg" rows="4" placeholder="اكتب رسالتك أو التلميح الذي سيظهر في جرس الإشعارات داخل المتجر..."></textarea>
+    <div style="display:flex;gap:10px;margin-top:14px;justify-content:flex-end;">
+      <button class="btn3d btn-gold" onclick="sendPortalNotification()">📤 إرسال الإشعار الآن</button>
     </div>
   </div>
 </div>
@@ -117,6 +255,7 @@ function doUpdateLogin() {
     document.getElementById("up-login").classList.add("hidden");
     document.getElementById("up-main").classList.remove("hidden");
     document.getElementById("btn-logout-up").classList.remove("hidden");
+    document.getElementById("btn-send-notif-up").classList.remove("hidden");
     populateTargets();
     renderHistory();
   } else {
@@ -124,26 +263,44 @@ function doUpdateLogin() {
   }
 }
 
-function populateTargets() {
-  const reg = getRegistry();
-  const sel = document.getElementById("upd-target");
-  sel.innerHTML = `<option value="ALL">🌐 جميع المتاجر والأندرويد (ALL)</option>` +
-    Object.values(reg.stores).map(s => `<option value="${s.storeId}">${s.storeId} - ${s.nameAr}</option>`).join("");
+function updateUpdatesCredentials() {
+  const u = document.getElementById("new-up-user").value.trim();
+  const p = document.getElementById("new-up-pass").value;
+  if (!u || !p) return show3DAlert("تنبيه", "أدخل اسم المستخدم وكلمة المرور الجديدة.", "warning");
+  const auth = getPortalAuth();
+  auth.updatesUser = u;
+  auth.updatesPass = p;
+  savePortalAuth(auth);
+  show3DAlert("تم التحديث", "تم تغيير اسم المستخدم وكلمة المرور لبوابة التحديثات بنجاح!", "success");
 }
 
-function buildUpdateObject() {
+function switchUpdTab(tab) {
+  document.getElementById("tab-standard").classList.toggle("hidden", tab !== "standard");
+  document.getElementById("tab-developer").classList.toggle("hidden", tab !== "developer");
+}
+
+function populateTargets() {
+  const reg = getRegistry();
+  const opts = `<option value="ALL">🌐 جميع المتاجر والأندرويد (ALL)</option>` +
+    Object.values(reg.stores).map(s => `<option value="${s.storeId}">${s.storeId} - ${s.nameAr}</option>`).join("");
+  document.getElementById("upd-target").innerHTML = opts;
+  document.getElementById("dev-target").innerHTML = opts;
+}
+
+function buildUpdateObject(customCss, customTitle) {
   return {
     updateId: "UPD-" + Date.now(),
     packageFormat: "SMARTSTORE_3D_SSUPD_V1",
-    version: document.getElementById("upd-ver").value.trim() || "1.0.1",
-    targetStoreId: document.getElementById("upd-target").value,
+    version: document.getElementById("upd-ver").value.trim() || "1.3.0",
+    targetStoreId: customCss ? document.getElementById("dev-target").value : document.getElementById("upd-target").value,
     mandatory: document.getElementById("upd-type").value === "mandatory",
-    titleAr: document.getElementById("upd-title-ar").value.trim(),
+    titleAr: customTitle || document.getElementById("upd-title-ar").value.trim(),
     titleEn: document.getElementById("upd-title-en").value.trim(),
     releaseNotesAr: document.getElementById("upd-notes").value.trim(),
     releaseNotesEn: document.getElementById("upd-notes").value.trim(),
     patchPayload: {
       themeOverride: document.getElementById("upd-theme").value || null,
+      customCssPatch: customCss || "",
       securityLevel: "HIGH_AES256",
       preserveAllData: true
     },
@@ -162,12 +319,106 @@ async function pushApiUpdate() {
 
 function exportSsupdFile() {
   const upd = buildUpdateObject();
+  downloadSsupdObject(upd);
+}
+
+function downloadSsupdObject(upd) {
   const blob = new Blob([JSON.stringify(upd, null, 2)], { type: "application/json" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
   a.download = `SmartStore3D_Update_v${upd.version}_${upd.targetStoreId}.ssupd`;
+  document.body.appendChild(a);
   a.click();
-  show3DAlert("تم التصدير", "تم توليد ملف التحديث بصيغة (.ssupd) المتوافقة مع لوحة تحكم المدير العام!", "success");
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+  show3DAlert("تم التصدير", "تم توليد ملف التحديث بصيغة (.ssupd) دون المساس بأي بيانات!", "success");
+}
+
+function updateDevCssFromControls() {
+  const accent = document.getElementById("dev-accent").value;
+  const btnCol = document.getElementById("dev-btn-col").value;
+  const rad = document.getElementById("dev-radius").value;
+  const fz = document.getElementById("dev-font-size").value;
+  const surface = document.getElementById("dev-surface").value;
+  const scope = surface === "dashboard" ? "#dashboard-view " : surface === "storefront" ? "#storefront-view " : "";
+  const css = `${scope}body, ${scope}p, ${scope}td { font-size: ${fz}px !important; }
+${scope}.btn3d { border-radius: ${rad}px !important; background: linear-gradient(135deg, ${btnCol}, ${accent}) !important; }
+${scope}.glass3d { border-color: ${accent} !important; border-radius: ${Math.max(12, Number(rad)+4)}px !important; }`;
+  document.getElementById("dev-generated-css").value = css;
+  refreshDevPreview();
+}
+
+async function generateAiDevPatch() {
+  const promptTxt = document.getElementById("dev-ai-prompt").value.trim();
+  if (!promptTxt) return show3DAlert("تنبيه", "اكتب وصف التعديل المطلوب بالعربية أو العامية أولاً.", "warning");
+  const apiKey = document.getElementById("dev-gemini-key").value.trim();
+  const surface = document.getElementById("dev-surface").value;
+  const scope = surface === "dashboard" ? "#dashboard-view " : surface === "storefront" ? "#storefront-view " : "";
+
+  if (apiKey) {
+    try {
+      const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: `Generate ONLY raw CSS rules (no markdown, no explanation) for a dark/3D e-commerce web app using scope "${scope}" to fulfill this Arabic request: ${promptTxt}` }] }]
+        })
+      });
+      const data = await resp.json();
+      const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (text) {
+        document.getElementById("dev-generated-css").value = text.replace(/```css|```/g, "").trim();
+        refreshDevPreview();
+        return show3DAlert("تم التوليد عبر Gemini", "تم إنشاء الكود وتطبيقه على المعاينة بنجاح!", "success");
+      }
+    } catch (e) { console.warn("Gemini API fallback:", e); }
+  }
+
+  // Built-in smart Arabic NLP CSS generator
+  const rules = [];
+  if (/كبر الخط|خط كبير|كبير/.test(promptTxt)) rules.push(`${scope}body, ${scope}p, ${scope}td { font-size: 18px !important; }`);
+  if (/صغر الخط|خط صغير/.test(promptTxt)) rules.push(`${scope}body, ${scope}p, ${scope}td { font-size: 13px !important; }`);
+  if (/دائر|مدور|حواف/.test(promptTxt)) rules.push(`${scope}.btn3d, ${scope}.glass3d { border-radius: 28px !important; }`);
+  if (/كبر الأزرار|ازرار كبيرة|أزرار كبيرة/.test(promptTxt)) rules.push(`${scope}.btn3d { padding: 15px 26px !important; font-size: 16px !important; }`);
+  if (/ذهب|ذهبي/.test(promptTxt)) rules.push(`${scope}.btn3d { background: linear-gradient(135deg, #f59e0b, #b45309) !important; } ${scope}.glass3d { border-color: #f59e0b !important; }`);
+  if (/أخضر|اخضر/.test(promptTxt)) rules.push(`${scope}.btn3d { background: linear-gradient(135deg, #10b981, #059669) !important; }`);
+  if (/أزرق|ازرق/.test(promptTxt)) rules.push(`${scope}.btn3d { background: linear-gradient(135deg, #0284c7, #2563eb) !important; }`);
+  if (/أحمر|احمر/.test(promptTxt)) rules.push(`${scope}.btn3d { background: linear-gradient(135deg, #ef4444, #b91c1c) !important; }`);
+  if (/اخفي الاعلانات|إخفاء الإعلانات/.test(promptTxt)) rules.push(`.ad-banner-box { display: none !important; }`);
+  if (!rules.length) rules.push(`${scope}.glass3d { box-shadow: 0 24px 50px rgba(56,189,248,0.25) !important; } ${scope}.btn3d { border-radius: 18px !important; }`);
+
+  document.getElementById("dev-generated-css").value = rules.join("\n");
+  refreshDevPreview();
+  show3DAlert("تم التوليد والتطبيق", "تم إنشاء تعديل التصميم وتطبيقه في المعاينة المباشرة!", "success");
+}
+
+function refreshDevPreview() {
+  const css = document.getElementById("dev-generated-css").value;
+  let st = document.getElementById("dev-preview-style");
+  if (!st) { st = document.createElement("style"); st.id = "dev-preview-style"; document.head.appendChild(st); }
+  st.textContent = css.replace(/#storefront-view |#dashboard-view /g, "#dev-preview-inner ");
+}
+
+function exportDeveloperSsupd() {
+  const css = document.getElementById("dev-generated-css").value.trim();
+  const upd = buildUpdateObject(css, "تحديث تصميم المطور الذكي (" + (document.getElementById("dev-surface").value) + ")");
+  downloadSsupdObject(upd);
+}
+
+async function pushDeveloperApiUpdate() {
+  const css = document.getElementById("dev-generated-css").value.trim();
+  const upd = buildUpdateObject(css, "تحديث تصميم المطور الذكي");
+  const list = getApiUpdates();
+  list.unshift(upd);
+  await saveApiUpdates(list);
+  renderHistory();
+  show3DAlert("تم الإطلاق", "تم إصدار تحديث المطور سحابياً بنجاح دون المساس بأي بيانات!", "success");
+}
+
+function shareUpdateViaWhatsApp() {
+  const target = document.getElementById("dev-target").value;
+  const ver = document.getElementById("upd-ver").value.trim() || "1.3.0";
+  const msg = encodeURIComponent(`مرحباً، يتوفر تحديث جديد (v${ver}) لمتجر SmartStore 3D (${target}). يمكنك تثبيته من زر تحديث النظام (.ssupd) في لوحة التحكم دون فقدان أي بيانات.`);
+  window.open(`https://wa.me/?text=${msg}`, "_blank");
 }
 
 function renderHistory() {

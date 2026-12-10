@@ -6,7 +6,46 @@
   <title>بوابة التراخيص وإنشاء المتاجر | SmartStore 3D Licensing</title>
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&family=Orbitron:wght@600;800&display=swap" rel="stylesheet">
   <!-- Firebase SDK (Cloud Real-time Database) -->
-  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js">
+function openSendNotificationModal() {
+  const reg = getRegistry();
+  const sel = document.getElementById("pn-target");
+  if (!sel) return;
+  sel.innerHTML = `<option value="ALL">🌐 كل المتاجر (${Object.keys(reg.stores || {}).length})</option>` +
+    Object.values(reg.stores || {}).map(s => `<option value="${s.storeId}">${s.storeId} — ${s.nameAr}</option>`).join("");
+  document.getElementById("pn-title").value = "تلميح من بوابة التراخيص";
+  document.getElementById("pn-msg").value = "";
+  document.getElementById("portal-notif-modal").classList.remove("hidden");
+}
+
+async function sendPortalNotification() {
+  const target = document.getElementById("pn-target").value;
+  const title = document.getElementById("pn-title").value.trim() || "إشعار إداري";
+  const message = document.getElementById("pn-msg").value.trim();
+  if (!message) return show3DAlert("تنبيه", "يرجى كتابة نص الرسالة أولاً.", "warning");
+  const reg = getRegistry();
+  const targets = target === "ALL" ? Object.keys(reg.stores || {}) : [target];
+  let sentCount = 0;
+  targets.forEach(sid => {
+    const st = reg.stores[sid];
+    if (!st) return;
+    if (!Array.isArray(st.storeNotifications)) st.storeNotifications = [];
+    st.storeNotifications.unshift({
+      id: "NTF-" + Date.now() + "-" + Math.random().toString(36).slice(2, 6),
+      title,
+      message,
+      source: "licensing",
+      createdAt: new Date().toISOString(),
+      readBy: []
+    });
+    sentCount++;
+  });
+  await saveRegistry(reg);
+  document.getElementById("portal-notif-modal").classList.add("hidden");
+  show3DAlert("تم الإرسال بنجاح!", `تم إرسال الإشعار إلى ${sentCount} متجر وسيرى المدير والموظفون جرس الإشعارات مضيئاً.`, "success");
+}
+
+</script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
   <script src="shared-core.js"></script>
@@ -61,6 +100,7 @@
     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
       <a href="index.html" class="btn3d btn-blue" style="text-decoration:none;">🛒 فتح المتجر</a>
       <a href="updates.html" class="btn3d btn-purple" style="text-decoration:none;">🚀 بوابة التحديثات</a>
+      <button id="btn-send-notif-portal" class="btn3d btn-gold hidden" onclick="openSendNotificationModal()">🔔 إرسال إشعار</button>
       <button id="btn-logout-portal" class="btn3d btn-red hidden" onclick="portalLogout()">🚪 خروج</button>
     </div>
   </div>
@@ -180,6 +220,33 @@
     <!-- TAB 2: Sold Stores -->
     <div id="tab-stores" class="glass3d hidden">
       <h2 style="margin-top:0;color:var(--gold);">🔑 قائمة المتاجر المباعة والتحكم المباشر</h2>
+      <div style="margin-bottom:16px;padding:14px;background:rgba(2,132,199,0.12);border:1px solid rgba(56,189,248,0.35);border-radius:14px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+          <div>
+            <strong style="color:#38bdf8;">☁️ البناء السحابي المباشر للتطبيقات (APK / EXE / IPA بدون Android Studio أو Xcode)</strong>
+            <div style="font-size:12px;color:#94a3b8;margin-top:3px;">
+              توليد <code>.apk</code> و <code>.exe</code> و <code>.ipa</code> مباشرةً يتطلب مترجم بناء (SDK)؛ أدخل مستودع GitHub ورمز الوصول (Token) لرفع حزمة المتجر آلياً وتشغيل البناء السحابي بضغطة زر.
+            </div>
+          </div>
+          <button class="btn3d btn-blue" style="padding:7px 14px;font-size:12px;" onclick="document.getElementById('gh-cloud-cfg').classList.toggle('hidden')">⚙️ إعدادات GitHub السحابي</button>
+        </div>
+        <div id="gh-cloud-cfg" class="hidden" style="margin-top:12px;">
+          <div class="grid2">
+            <div>
+              <label style="margin-top:0;">مستودع GitHub للبناء (مثال: Mostafa17-1992/zreea-studio-apk)</label>
+              <input id="gh-build-repo" placeholder="owner/repo" />
+            </div>
+            <div>
+              <label style="margin-top:0;">GitHub Personal Access Token (صلاحية repo + workflow)</label>
+              <input id="gh-build-token" type="password" placeholder="ghp_..." />
+            </div>
+          </div>
+          <div style="margin-top:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+            <button class="btn3d btn-green" style="padding:8px 16px;font-size:12px;" onclick="saveGhBuildSettings()">💾 حفظ إعدادات البناء السحابي</button>
+            <span id="gh-cloud-status" style="font-size:12px;color:#94a3b8;"></span>
+          </div>
+        </div>
+      </div>
       <div style="overflow-x:auto;">
         <table>
           <thead><tr><th>ID Store</th><th>اسم المتجر</th><th>حد المنتجات/التصنيفات</th><th>مفتاح التفعيل</th><th>الحالة</th><th>الانتهاء</th><th>إجراءات</th></tr></thead>
@@ -218,6 +285,26 @@
   </div>
 </div>
 
+
+<!-- Send Notification Modal -->
+<div id="portal-notif-modal" class="hidden" style="position:fixed;inset:0;background:rgba(2,6,23,0.82);backdrop-filter:blur(6px);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px;">
+  <div class="glass3d" style="max-width:520px;width:100%;border:2px solid #f59e0b;">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
+      <h3 style="margin:0;color:#fbbf24;">🔔 إرسال إشعار / تلميح للمتاجر</h3>
+      <button class="btn3d btn-red" style="padding:6px 12px;" onclick="document.getElementById('portal-notif-modal').classList.add('hidden')">✖</button>
+    </div>
+    <label>المتجر المستهدف</label>
+    <select id="pn-target"></select>
+    <label>عنوان الإشعار / التلميح</label>
+    <input id="pn-title" placeholder="مثال: تنبيه هام / نصيحة لتحسين المتجر" />
+    <label>نص الرسالة *</label>
+    <textarea id="pn-msg" rows="4" placeholder="اكتب رسالتك أو التلميح الذي سيظهر في جرس الإشعارات داخل المتجر..."></textarea>
+    <div style="display:flex;gap:10px;margin-top:14px;justify-content:flex-end;">
+      <button class="btn3d btn-gold" onclick="sendPortalNotification()">📤 إرسال الإشعار الآن</button>
+    </div>
+  </div>
+</div>
+
 <footer>
   جميع حقوق الطباعة والنشر محفوظة للمهندس مصطفى الفحماوي © 2026 | هاتف وواتساب: 962787774183
 </footer>
@@ -246,6 +333,7 @@ function portalLogin() {
     document.getElementById("login-view").classList.add("hidden");
     document.getElementById("portal-view").classList.remove("hidden");
     document.getElementById("btn-logout-portal").classList.remove("hidden");
+    document.getElementById("btn-send-notif-portal").classList.remove("hidden");
     refreshAll();
   } else {
     show3DAlert("خطأ في الدخول", "اسم المستخدم أو كلمة المرور غير صحيحة!", "error");
@@ -349,6 +437,7 @@ function renderStoresTable(reg) {
         <button class="btn3d btn-green" style="padding:6px 10px;font-size:12px;" onclick="downloadStorePlatformBundle('${st.storeId}', 'android')">🤖 Android Download</button>
         <button class="btn3d btn-purple" style="padding:6px 10px;font-size:12px;" onclick="downloadStorePlatformBundle('${st.storeId}', 'ios')">🍎 IOS For IPhone Download</button>
         <button class="btn3d btn-blue" style="padding:6px 10px;font-size:12px;" onclick="downloadStorePlatformBundle('${st.storeId}', 'windows')">🪟 Windows Download</button>
+        <button class="btn3d btn-gold" style="padding:6px 10px;font-size:12px;" onclick="openCloudBuildModal('${st.storeId}')">☁️ بناء APK/EXE/IPA</button>
       </td>
     </tr>`;
   }).join("");
@@ -566,7 +655,7 @@ async function generateAppIconBase64(logoDataUrl, labelText) {
 
 async function downloadStoreAndroidBundle(storeId) { return downloadStorePlatformBundle(storeId, 'android'); }
 
-async function downloadStorePlatformBundle(storeId, platform) {
+async function buildStorePlatformZip(storeId, platform) {
   if (typeof JSZip === "undefined") {
     return show3DAlert("تنبيه", "مكتبة ضغط الحزم قيد التحميل، يرجى المحاولة بعد ثوانٍ.", "warning");
   }
@@ -1006,12 +1095,104 @@ pause
 
   const platNames = { android: "Android_APK", ios: "IOS_IPhone", windows: "Windows_Setup_EXE" };
   const platLabels = { android: "الأندرويد (APK)", ios: "الآيفون (iOS)", windows: "الويندوز (setup.exe)" };
+  return { zip, platNames, platLabels };
+}
+
+async function downloadStorePlatformBundle(storeId, platform) {
+  const built = await buildStorePlatformZip(storeId, platform);
+  if (!built) return;
+  const { zip, platNames, platLabels } = built;
   const blob = await zip.generateAsync({ type: "blob" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
   a.download = `SmartStore3D_${storeId}_${platNames[platform] || platform}.zip`;
   a.click();
   show3DAlert("تم التوليد بنجاح", `تم توليد حزمة ${platLabels[platform] || platform} الخاصة بالمتجر (${storeId}) باسم وشعار المتجر!`, "success");
+}
+
+function loadGhBuildSettings() {
+  const repoEl = document.getElementById("gh-build-repo");
+  const tokEl = document.getElementById("gh-build-token");
+  if (repoEl) repoEl.value = localStorage.getItem("ss3d_gh_build_repo") || "";
+  if (tokEl) tokEl.value = localStorage.getItem("ss3d_gh_build_token") || "";
+}
+setTimeout(loadGhBuildSettings, 100);
+
+function saveGhBuildSettings() {
+  const repo = (document.getElementById("gh-build-repo").value || "").trim().replace(/^https?:\/\/github\.com\//i, "").replace(/\.git$/i, "");
+  const token = (document.getElementById("gh-build-token").value || "").trim();
+  if (!repo || !repo.includes("/")) return show3DAlert("تنبيه", "أدخل اسم المستودع بصيغة owner/repo", "warning");
+  localStorage.setItem("ss3d_gh_build_repo", repo);
+  if (token) localStorage.setItem("ss3d_gh_build_token", token);
+  document.getElementById("gh-cloud-status").textContent = "✅ تم الحفظ محلياً في المتصفح";
+  show3DAlert("تم الحفظ", "تم حفظ إعدادات البناء السحابي بنجاح.", "success");
+}
+
+function openCloudBuildModal(storeId) {
+  const repo = localStorage.getItem("ss3d_gh_build_repo") || "";
+  const token = localStorage.getItem("ss3d_gh_build_token") || "";
+  if (!repo || !token) {
+    document.getElementById("gh-cloud-cfg").classList.remove("hidden");
+    return show3DAlert("إعداد مطلوب", "أدخل مستودع GitHub ورمز الوصول (Token) في لوحة إعدادات GitHub السحابي أعلاه أولاً، أو استخدم أزرار التحميل المباشر للحزمة.", "info");
+  }
+  const panel = document.getElementById("edit-store-panel");
+  panel.classList.remove("hidden");
+  panel.innerHTML = `
+    <h3 style="margin-top:0;color:var(--gold);">☁️ البناء السحابي المباشر للمتجر (${storeId})</h3>
+    <p style="font-size:13px;color:#94a3b8;">المستودع المستهدف: <strong style="color:#38bdf8;">${repo}</strong> — سيتم رفع ملفات المتجر وتشغيل GitHub Actions لبناء الملف التنفيذي الجاهز:</p>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px;">
+      <button class="btn3d btn-green" onclick="triggerCloudBuildForStore('${storeId}', 'android')">🤖 بناء Android (.apk)</button>
+      <button class="btn3d btn-blue" onclick="triggerCloudBuildForStore('${storeId}', 'windows')">🪟 بناء Windows (.exe)</button>
+      <button class="btn3d btn-purple" onclick="triggerCloudBuildForStore('${storeId}', 'ios')">🍎 بناء iOS (.ipa)</button>
+      <button class="btn3d btn-red" onclick="document.getElementById('edit-store-panel').classList.add('hidden')">إغلاق</button>
+    </div>
+    <div id="cloud-build-log" style="margin-top:12px;font-size:13px;color:#34d399;"></div>
+  `;
+}
+
+async function triggerCloudBuildForStore(storeId, platform) {
+  const repo = localStorage.getItem("ss3d_gh_build_repo") || "";
+  const token = localStorage.getItem("ss3d_gh_build_token") || "";
+  const logEl = document.getElementById("cloud-build-log");
+  if (!repo || !token) return show3DAlert("تنبيه", "بيانات GitHub غير مكتملة.", "warning");
+  try {
+    logEl.textContent = "⏳ جاري تجهيز ملفات المتجر للبناء السحابي...";
+    const built = await buildStorePlatformZip(storeId, platform);
+    if (!built) return;
+    const prefixMap = { android: "android-app/", ios: "ios-app/", windows: "windows-app/" };
+    const prefix = prefixMap[platform];
+    const entries = [];
+    built.zip.forEach((relPath, fileObj) => {
+      if (!fileObj.dir && (relPath.startsWith(prefix) || relPath === "STORE_CONFIG.json")) {
+        const cleanPath = relPath.startsWith(prefix) ? relPath.slice(prefix.length) : relPath;
+        entries.push({ cleanPath, fileObj });
+      }
+    });
+    for (let i = 0; i < entries.length; i++) {
+      const { cleanPath, fileObj } = entries[i];
+      logEl.textContent = `☁️ جاري رفع الملف (${i + 1}/${entries.length}): ${cleanPath}`;
+      const b64 = await fileObj.async("base64");
+      const apiUrl = `https://api.github.com/repos/${repo}/contents/${cleanPath}`;
+      let sha = undefined;
+      const getRes = await fetch(apiUrl, { headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json" } });
+      if (getRes.ok) { const j = await getRes.json(); sha = j.sha; }
+      const putRes = await fetch(apiUrl, {
+        method: "PUT",
+        headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json", "Content-Type": "application/json" },
+        body: JSON.stringify({ message: `Build ${storeId} (${platform}): ${cleanPath}`, content: b64, ...(sha ? { sha } : {}) })
+      });
+      if (!putRes.ok) {
+        const errTxt = await putRes.text();
+        throw new Error(`فشل رفع ${cleanPath}: ${putRes.status} ${errTxt.slice(0, 120)}`);
+      }
+    }
+    const actionsUrl = `https://github.com/${repo}/actions`;
+    logEl.innerHTML = `✅ تم رفع جميع الملفات بنجاح وبدأ البناء السحابي! <a href="${actionsUrl}" target="_blank" style="color:#38bdf8;font-weight:bold;">افتح صفحة التحميل (GitHub Actions) لتحميل الملف الجاهز</a>`;
+    show3DAlert("بدأ البناء السحابي!", `تم إرسال حزمة ${built.platLabels[platform]} للمتجر ${storeId} إلى GitHub Actions. بعد 2-4 دقائق ستجد الملف الجاهز للتحميل في تبويب Actions.`, "success");
+  } catch (e) {
+    logEl.innerHTML = `<span style="color:#fca5a5;">❌ ${e.message}</span>`;
+    show3DAlert("خطأ في البناء السحابي", e.message, "error");
+  }
 }
 </script>
 </body>
