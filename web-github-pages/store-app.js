@@ -1361,15 +1361,73 @@ async function applyRecoveredPassword(uid) {
   }
 }
 
-function applyCustomUiPatch() {
+function applyCustomUiPatch(previewThemeObj) {
   let stEl = document.getElementById("ssupd-custom-style");
   if (!stEl) {
     stEl = document.createElement("style");
     stEl.id = "ssupd-custom-style";
     document.head.appendChild(stEl);
   }
-  stEl.textContent = ACTIVE_STORE?.customCssPatch || "";
+  const cfg = previewThemeObj || ACTIVE_STORE?.customThemeConfig || null;
+  let css = "";
+  if (cfg) {
+    if (cfg.baseTheme && typeof applyTheme === "function") applyTheme(cfg.baseTheme);
+    const c = cfg.colors || {};
+    const t = cfg.typography || {};
+    css += `:root {
+      ${c.bg ? `--bg: ${c.bg} !important;` : ""}
+      ${c.card ? `--card: ${c.card} !important;` : ""}
+      ${c.accent ? `--accent: ${c.accent} !important;` : ""}
+      ${c.text ? `--text: ${c.text} !important;` : ""}
+    }
+    body {
+      ${c.bg ? `background: ${c.bg} !important;` : ""}
+      ${c.text ? `color: ${c.text} !important;` : ""}
+      ${t.fontFamily ? `font-family: '${t.fontFamily}', sans-serif !important;` : ""}
+      ${t.fontSize ? `font-size: ${t.fontSize}px !important;` : ""}
+    }
+    .glass3d, .product-card {
+      ${c.card ? `background: ${c.card} !important;` : ""}
+      ${t.cardRadius !== undefined ? `border-radius: ${t.cardRadius}px !important;` : ""}
+    }
+    .btn3d {
+      ${t.btnRadius !== undefined ? `border-radius: ${t.btnRadius}px !important;` : ""}
+      ${c.btn ? `background: ${c.btn} !important;` : ""}
+    }`;
+    const hiddenIds = cfg.hiddenElements || [];
+    ["news-ticker-bar", "ads-top-slot", "ads-bottom-slot"].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.style.display = hiddenIds.includes(id) ? "none" : "";
+    });
+    if (hiddenIds.includes("ai-bubble")) {
+      document.querySelectorAll(".ai-bubble").forEach(b => { if (b.id !== "gm-robot-bubble") b.style.display = "none"; });
+    } else {
+      document.querySelectorAll(".ai-bubble").forEach(b => { if (b.id !== "gm-robot-bubble") b.style.display = ""; });
+    }
+    if (cfg.customCss) css += "\n" + cfg.customCss;
+  }
+  css += "\n" + (ACTIVE_STORE?.customCssPatch || "");
+  stEl.textContent = css;
+
+  // Render custom buttons added via Theme Designer
+  const bar = document.getElementById("custom-store-buttons-bar");
+  const btns = (cfg && Array.isArray(cfg.customButtons)) ? cfg.customButtons : (ACTIVE_STORE?.customStoreButtons || []);
+  if (bar) {
+    if (btns.length) {
+      bar.classList.remove("hidden");
+      bar.innerHTML = btns.map(b => `<a href="${b.url || "#"}" ${b.url && b.url !== "#" ? 'target="_blank"' : 'onclick="return false;"'} class="btn3d" style="text-decoration:none;background:${b.color || "#0284c7"};border-radius:${(cfg?.typography?.btnRadius ?? 14)}px;">${b.label}</a>`).join("");
+    } else {
+      bar.classList.add("hidden");
+      bar.innerHTML = "";
+    }
+  }
 }
+
+window.addEventListener("message", (ev) => {
+  if (ev.data && ev.data.type === "SS3D_LIVE_THEME_PREVIEW" && ev.data.themeObj) {
+    applyCustomUiPatch(ev.data.themeObj);
+  }
+});
 
 // ============================================================================
 // API UPDATES & AUTO DAILY REPORT ARCHIVE CHECKS

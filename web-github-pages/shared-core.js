@@ -288,6 +288,8 @@ function createDefaultStore(storeId = "ST-1001", nameAr = "متجر النخبة
     aiAssistantRatings: [],
     aiChatLogs: [],
     storeNotifications: [],
+    customThemeConfig: null,
+    customStoreButtons: [],
     customCssPatch: "",
     customLayoutConfig: {},
     phone: "962787774183",

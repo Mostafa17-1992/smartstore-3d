@@ -27,7 +27,8 @@ const DASH_BUTTONS = [
   { id: "review_approvals", icon: "⭐", labelAr: "التقييمات", labelEn: "Reviews" },
   { id: "whatsapp_orders", icon: WA_ICON_SVG, labelAr: "طلب عن طريق WhatsApp", labelEn: "WhatsApp Settings" },
   { id: "whatsapp_order_mgmt", icon: WA_ICON_SVG, labelAr: "WhatsApp Order", labelEn: "WhatsApp Order" },
-  { id: "my_ads", icon: "📢", labelAr: "إعلاناتي وأرباحها", labelEn: "My Ads" }
+  { id: "my_ads", icon: "📢", labelAr: "إعلاناتي وأرباحها", labelEn: "My Ads" },
+  { id: "themes_mgr", icon: "🎨", labelAr: "الثيمات والقوالب", labelEn: "Themes & Templates" }
 ];
 
 const ALL_PERMISSIONS = DASH_BUTTONS.map(b => ({ id: b.id, labelAr: `${b.icon} ${b.labelAr}`, labelEn: `${b.icon} ${b.labelEn}` }));
@@ -728,6 +729,33 @@ function renderDashTabContent() {
         </div>`;
       break;
     }
+    case "themes_mgr": {
+      const cfg = ACTIVE_STORE.customThemeConfig || {};
+      const curTheme = ACTIVE_STORE.theme || "cyber3d";
+      const curName = cfg.themeName || ("ثيم المتجر (" + curTheme + ")");
+      const customBtnsCount = (cfg.customButtons || ACTIVE_STORE.customStoreButtons || []).length;
+      box.innerHTML = `
+        <h3 style="margin-top:0;color:var(--accent);">🎨 الثيمات والقوالب (استيراد وتصدير متوافق مع بوابة التحديثات)</h3>
+        <div class="grid2">
+          <div class="glass3d" style="border:1px solid rgba(56,189,248,0.4);">
+            <h4 style="margin-top:0;color:#38bdf8;">📤 القسم الأول: تصدير قالب / ثيم موجود</h4>
+            <p style="font-size:13px;color:#cbd5e1;">القالب النشط حالياً: <strong>${curName}</strong><br>
+            الثيم الأساسي: <code>${curTheme}</code> | الأزرار المخصصة: <strong>${customBtnsCount}</strong></p>
+            <button class="btn3d btn-blue" onclick="exportCurrentStoreTheme()">💾 تصدير القالب الحالي (.sstheme)</button>
+            <button class="btn3d btn-red" style="margin-top:8px;" onclick="resetStoreThemeToDefault()">🔄 استعادة الثيم الافتراضي</button>
+          </div>
+          <div class="glass3d" style="border:1px solid rgba(16,185,129,0.4);">
+            <h4 style="margin-top:0;color:#34d399;">📥 القسم الثاني: استيراد وتطبيق قالب جاهز</h4>
+            <p style="font-size:13px;color:#cbd5e1;">اختر ملف قالب بامتداد <code>.sstheme</code> تم إنشاؤه من بوابة التحديثات أو متجر آخر:</p>
+            <input type="file" id="imp-theme-file" accept=".sstheme,.json" onchange="previewImportedStoreTheme(this)" />
+            <div id="imp-theme-preview" class="hidden" style="margin-top:10px;padding:10px;background:#020617;border-radius:10px;font-size:12px;"></div>
+            <button class="btn3d btn-green" style="margin-top:10px;" onclick="applyImportedStoreTheme()">✅ استيراد وتطبيق القالب على المتجر</button>
+          </div>
+        </div>
+      `;
+      break;
+    }
+
     case "my_ads": {
       const aq = (document.getElementById("ad-search-q")?.value || "").toLowerCase();
       const ads = (ACTIVE_STORE.ads || []).filter(a => !aq || a.id.toLowerCase().includes(aq) || a.clientName.toLowerCase().includes(aq) || a.title.toLowerCase().includes(aq));
