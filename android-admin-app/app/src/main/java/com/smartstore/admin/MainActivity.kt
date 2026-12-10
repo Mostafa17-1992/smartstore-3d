@@ -41,6 +41,8 @@ class MainActivity : AppCompatActivity() {
         settings.useWideViewPort = true
         settings.loadWithOverviewMode = true
         settings.setSupportZoom(false)
+        s.cacheMode = WebSettings.LOAD_NO_CACHE
+        webView.clearCache(true)
 
         webView.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
@@ -80,7 +82,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         val storeId = intent.getStringExtra("STORE_ID") ?: "ST-1001"
-        webView.loadUrl("$githubPagesUrl?store=$storeId&mode=admin")
+        webView.loadUrl("$githubPagesUrl?store=$storeId&mode=admin&_t=${System.currentTimeMillis()}")
     }
 
     override fun onBackPressed() {

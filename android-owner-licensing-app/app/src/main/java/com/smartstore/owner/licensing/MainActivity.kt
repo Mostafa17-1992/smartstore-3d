@@ -71,7 +71,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        webView.loadUrl(portalUrl)
+        webView.loadUrl("$portalUrl?_t=${System.currentTimeMillis()}")
     }
 
     override fun onBackPressed() {

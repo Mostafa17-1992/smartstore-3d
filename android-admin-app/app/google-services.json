@@ -1,28 +1,18 @@
 {
   "project_info": {
-    "project_number": "121299243377",
-    "project_id": "smartstore-3d",
-    "storage_bucket": "smartstore-3d.firebasestorage.app"
+    "project_number": "PASTE_PROJECT_NUMBER",
+    "project_id": "PASTE_YOUR_PROJECT_ID",
+    "storage_bucket": "PASTE_YOUR_PROJECT_ID.appspot.com"
   },
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:121299243377:android:feb03bf487242bbd9466d0",
+        "mobilesdk_app_id": "PASTE_ANDROID_APP_ID",
         "android_client_info": {
           "package_name": "com.smartstore.admin"
         }
       },
-      "oauth_client": [],
-      "api_key": [
-        {
-          "current_key": "AIzaSyCxHHh1UliTkuZBBUTtdq_EzH_G_CMm1ec"
-        }
-      ],
-      "services": {
-        "appinvite_service": {
-          "other_platform_oauth_client": []
-        }
-      }
+      "api_key": [{ "current_key": "PASTE_YOUR_API_KEY" }]
     }
   ],
   "configuration_version": "1"
