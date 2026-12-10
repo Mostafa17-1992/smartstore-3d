@@ -756,7 +756,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        webView.loadUrl("$storeUrl&_t=${System.currentTimeMillis()}")
+        webView.loadUrl("$storeUrl&_t=\${System.currentTimeMillis()}")
     }
 
     override fun onBackPressed() {
