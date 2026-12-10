@@ -473,6 +473,12 @@ function openEditStore(sid) {
       <div><label>حد التصنيفات (-1 = غير مقيد)</label><input type="number" id="es-max-categories" value="${st.maxCategories !== undefined ? st.maxCategories : -1}" min="-1" /></div>
       <div><label>تحديث شعار المتجر</label><input type="file" id="es-logo" accept="image/*" /></div>
     </div>
+    <h4 style="color:#34d399;margin:14px 0 6px;">📲 روابط التحميل المباشر لتطبيق المتجر (تظهر في صفحة المتجر للزوار)</h4>
+    <div class="grid2">
+      <div><label>🤖 رابط تحميل أندرويد (.apk)</label><input id="es-dl-android" value="${(st.appLinks && st.appLinks.android) || ""}" placeholder="https://.../store.apk" dir="ltr" /></div>
+      <div><label>🍎 رابط تحميل آيفون (.ipa)</label><input id="es-dl-ios" value="${(st.appLinks && st.appLinks.ios) || ""}" placeholder="https://.../store.ipa" dir="ltr" /></div>
+      <div><label>🪟 رابط تحميل ويندوز (.exe)</label><input id="es-dl-windows" value="${(st.appLinks && st.appLinks.windows) || ""}" placeholder="https://.../setup.exe" dir="ltr" /></div>
+    </div>
     <h4 style="color:var(--gold);margin-bottom:4px;">تعديل بيانات مستخدمي المتجر (المدير والموظفين)</h4>
     ${staffRows}
     <div style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap;">
@@ -490,6 +496,11 @@ async function saveStoreEdits(sid) {
   st.nameEn = document.getElementById("es-name-en").value.trim() || st.nameEn;
   st.maxProducts = parseInt(document.getElementById("es-max-products").value || "-1", 10);
   st.maxCategories = parseInt(document.getElementById("es-max-categories").value || "-1", 10);
+  st.appLinks = {
+    android: (document.getElementById("es-dl-android")?.value || "").trim(),
+    ios: (document.getElementById("es-dl-ios")?.value || "").trim(),
+    windows: (document.getElementById("es-dl-windows")?.value || "").trim()
+  };
   st.expiresAt = new Date(Date.now() + days * 86400000).toISOString();
   st.licenseKey = document.getElementById("es-key").value.trim();
   st.active = true;

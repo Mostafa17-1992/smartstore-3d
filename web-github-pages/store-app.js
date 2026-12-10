@@ -31,6 +31,7 @@ window.addEventListener("DOMContentLoaded", async () => {
   renderTicker();
   renderAds();
   renderFooterContacts();
+  if (typeof renderStoreAppDownloadStrip === "function") renderStoreAppDownloadStrip();
   renderCategoriesFilter();
   renderStoreProducts();
   checkApiUpdatesForStore();
@@ -2007,4 +2008,72 @@ async function markAllStoreHintsRead() {
   if (changed) await saveState(ACTIVE_STORE);
   updateNotificationBellUI();
   closeAppModal();
+}
+
+
+const PLATFORM_SVGS = {
+  apple: '<svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.97 6.33c.64-.78 1.08-1.86.96-2.94-.93.04-2.05.62-2.71 1.4-.58.68-1.1 1.78-.96 2.84 1.04.08 2.07-.52 2.71-1.3"/></svg>',
+  android: '<svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17.6 9.48l1.84-3.18c.16-.31.04-.69-.26-.85-.29-.15-.65-.06-.83.22l-1.88 3.24a11.463 11.463 0 0 0-8.94 0L5.65 5.67c-.19-.29-.55-.38-.84-.22-.3.16-.42.54-.26.85l1.84 3.18C3.83 11.17 2.13 13.79 2 16.8h20c-.13-3.01-1.83-5.63-4.4-7.32zM7 14.25a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5zm10 0a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5z"/></svg>',
+  windows: '<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 5.5L10.5 4.4V11.5H3V5.5ZM11.5 4.2L21 2.8V11.5H11.5V4.2ZM3 12.5H10.5V19.6L3 18.5V12.5ZM11.5 12.5H21V21.2L11.5 19.8V12.5Z"/></svg>'
+};
+
+function getStoreAppLinks() {
+  const links = (ACTIVE_STORE && ACTIVE_STORE.appLinks) || {};
+  return {
+    android: (links.android || "").trim(),
+    ios: (links.ios || "").trim(),
+    windows: (links.windows || "").trim()
+  };
+}
+
+function handleDirectPlatformDownload(platform) {
+  const links = getStoreAppLinks();
+  const url = links[platform];
+  if (url) {
+    window.open(url, "_blank", "noopener");
+  } else {
+    show3DAlert(t("downloadAppTitle"), t("linkNotSetMsg"), "info");
+  }
+}
+
+function renderStoreAppDownloadStrip() {
+  const box = document.getElementById("footer-app-downloads");
+  if (!box || !ACTIVE_STORE) return;
+  const links = getStoreAppLinks();
+  const makeBtn = (plat, svg, label, bg) => {
+    const url = links[plat];
+    if (url) {
+      return `<a href="${url}" target="_blank" rel="noopener" download class="btn3d" style="background:${bg};text-decoration:none;padding:9px 15px;font-size:13px;">${svg}<span>${label}</span></a>`;
+    }
+    return `<button type="button" onclick="handleDirectPlatformDownload('${plat}')" class="btn3d" style="background:${bg};padding:9px 15px;font-size:13px;">${svg}<span>${label}</span></button>`;
+  };
+  box.innerHTML =
+    `<span style="font-weight:700;color:var(--accent);font-size:13px;">${t("downloadAppTitle")}:</span>` +
+    makeBtn("ios", PLATFORM_SVGS.apple, t("downloadIos"), "linear-gradient(135deg,#1e293b,#0f172a)") +
+    makeBtn("android", PLATFORM_SVGS.android, t("downloadAndroid"), "linear-gradient(135deg,#16a34a,#15803d)") +
+    makeBtn("windows", PLATFORM_SVGS.windows, t("downloadWindows"), "linear-gradient(135deg,#0284c7,#1d4ed8)");
+}
+
+function openAppDownloadModal() {
+  const links = getStoreAppLinks();
+  const storeTitle = CURRENT_LANG === "ar" ? (ACTIVE_STORE?.nameAr || "") : (ACTIVE_STORE?.nameEn || ACTIVE_STORE?.nameAr || "");
+  const cardBtn = (plat, svg, label, bg, badge) => {
+    const url = links[plat];
+    const inner = `<div style="display:flex;align-items:center;gap:12px;width:100%;justify-content:space-between;"><div style="display:flex;align-items:center;gap:10px;">${svg}<div style="text-align:start;"><div style="font-weight:800;font-size:14px;">${label}</div><small style="opacity:.85;font-size:11px;">${url ? t("directDownload") : badge}</small></div></div><span>⬇️</span></div>`;
+    if (url) {
+      return `<a href="${url}" target="_blank" rel="noopener" download class="btn3d" style="background:${bg};text-decoration:none;width:100%;padding:14px 16px;">${inner}</a>`;
+    }
+    return `<button type="button" onclick="handleDirectPlatformDownload('${plat}')" class="btn3d" style="background:${bg};width:100%;padding:14px 16px;">${inner}</button>`;
+  };
+  openAppModal(`
+    <div style="text-align:center;">
+      <h2 style="margin-top:0;color:var(--accent);">${t("downloadAppTitle")}</h2>
+      <p style="color:var(--muted);font-size:13px;margin-bottom:16px;"><strong>${storeTitle}</strong> — ${t("downloadAppSub")}</p>
+      <div style="display:flex;flex-direction:column;gap:10px;">
+        ${cardBtn("ios", PLATFORM_SVGS.apple, t("downloadIos"), "linear-gradient(135deg,#1e293b,#0f172a)", "IPA")}
+        ${cardBtn("android", PLATFORM_SVGS.android, t("downloadAndroid"), "linear-gradient(135deg,#16a34a,#15803d)", "APK")}
+        ${cardBtn("windows", PLATFORM_SVGS.windows, t("downloadWindows"), "linear-gradient(135deg,#0284c7,#1d4ed8)", "EXE")}
+      </div>
+    </div>
+  `);
 }
