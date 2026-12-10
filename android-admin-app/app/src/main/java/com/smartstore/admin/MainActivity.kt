@@ -41,7 +41,7 @@ class MainActivity : AppCompatActivity() {
         settings.useWideViewPort = true
         settings.loadWithOverviewMode = true
         settings.setSupportZoom(false)
-        s.cacheMode = WebSettings.LOAD_NO_CACHE
+        settings.cacheMode = WebSettings.LOAD_NO_CACHE
         webView.clearCache(true)
 
         webView.webViewClient = object : WebViewClient() {
