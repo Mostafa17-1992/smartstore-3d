@@ -678,7 +678,8 @@ async function buildStorePlatformZip(storeId, platform) {
   const baseUrl = window.location.href.replace(/licensing\.html.*$/i, "index.html");
   const zip = new JSZip();
   const pkgName = "com.smartstore.store_" + storeId.toLowerCase().replace(/[^a-z0-9]/g, "");
-  const escXml = (v) => String(v || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  const escXml = (v) => String(v || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
+  const escAndroidRes = (v) => escXml(v).replace(/&apos;/g, "\\'").replace(/^([@?])/, "\\$1");
   const escStr = (v) => String(v || "").replace(/\\/g, "\\\\").replace(/"/g, '\\"');
   const rawArName = st.nameAr || st.nameEn || storeId;
   const rawEnName = st.nameEn || st.nameAr || storeId;
@@ -695,8 +696,8 @@ async function buildStorePlatformZip(storeId, platform) {
     zip.file(`android-app/app/src/main/res/${mFolder}/ic_launcher.png`, mB64, { base64: true });
     zip.file(`android-app/app/src/main/res/${mFolder}/ic_launcher_round.png`, mB64, { base64: true });
   }
-  zip.file("android-app/app/src/main/res/values/strings.xml", `<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <string name="app_name">${safeXmlEn}</string>\n</resources>\n`);
-  zip.file("android-app/app/src/main/res/values-ar/strings.xml", `<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <string name="app_name">${safeXmlAr}</string>\n</resources>\n`);
+  zip.file("android-app/app/src/main/res/values/strings.xml", `<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <string name="app_name">${escAndroidRes(rawEnName)}</string>\n</resources>\n`);
+  zip.file("android-app/app/src/main/res/values-ar/strings.xml", `<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <string name="app_name">${escAndroidRes(rawArName)}</string>\n</resources>\n`);
   zip.file("android-app/app/src/main/java/" + pkgName.replace(/\./g, "/") + "/MainActivity.kt", `package ${pkgName}
 
 import android.content.Intent
@@ -1226,7 +1227,7 @@ async function triggerCloudBuildForStore(storeId, platform) {
       const putRes = await fetch(apiUrl, {
         method: "PUT",
         headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json", "Content-Type": "application/json" },
-        body: JSON.stringify({ message: `Build ${storeId} (${platform}): ${cleanPath}`, content: b64, ...(sha ? { sha } : {}) })
+        body: JSON.stringify({ message: `Build ${storeId} (${platform}): ${cleanPath}` + (i < entries.length - 1 ? " [skip ci]" : ""), content: b64, ...(sha ? { sha } : {}) })
       });
       if (!putRes.ok) {
         const errTxt = await putRes.text();
