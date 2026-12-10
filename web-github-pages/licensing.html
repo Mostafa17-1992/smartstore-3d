@@ -9,96 +9,7 @@
   <title>بوابة التراخيص وإنشاء المتاجر | SmartStore 3D Licensing</title>
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&family=Orbitron:wght@600;800&display=swap" rel="stylesheet">
   <!-- Firebase SDK (Cloud Real-time Database) -->
-  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js">
-function openSendNotificationModal() {
-  const reg = getRegistry();
-  const sel = document.getElementById("pn-target");
-  if (!sel) return;
-  sel.innerHTML = `<option value="ALL">🌐 كل المتاجر (${Object.keys(reg.stores || {}).length})</option>` +
-    Object.values(reg.stores || {}).map(s => `<option value="${s.storeId}">${s.storeId} — ${s.nameAr}</option>`).join("");
-  document.getElementById("pn-title").value = "تلميح من بوابة التراخيص";
-  document.getElementById("pn-msg").value = "";
-  document.getElementById("portal-notif-modal").classList.remove("hidden");
-}
-
-async function sendPortalNotification() {
-  const target = document.getElementById("pn-target").value;
-  const title = document.getElementById("pn-title").value.trim() || "إشعار إداري";
-  const message = document.getElementById("pn-msg").value.trim();
-  if (!message) return show3DAlert("تنبيه", "يرجى كتابة نص الرسالة أولاً.", "warning");
-  const reg = getRegistry();
-  const targets = target === "ALL" ? Object.keys(reg.stores || {}) : [target];
-  let sentCount = 0;
-  targets.forEach(sid => {
-    const st = reg.stores[sid];
-    if (!st) return;
-    if (!Array.isArray(st.storeNotifications)) st.storeNotifications = [];
-    st.storeNotifications.unshift({
-      id: "NTF-" + Date.now() + "-" + Math.random().toString(36).slice(2, 6),
-      title,
-      message,
-      source: "licensing",
-      createdAt: new Date().toISOString(),
-      readBy: []
-    });
-    sentCount++;
-  });
-  await saveRegistry(reg);
-  document.getElementById("portal-notif-modal").classList.add("hidden");
-  show3DAlert("تم الإرسال بنجاح!", `تم إرسال الإشعار إلى ${sentCount} متجر وسيرى المدير والموظفون جرس الإشعارات مضيئاً.`, "success");
-}
-
-
-async function refreshStoresForNotif() {
-  try {
-    if (typeof initFirebase === "function") await Promise.resolve(initFirebase()).then(() => { try { populateNotifSectionTargets(); } catch (e) {} });
-  } catch (e) {}
-  populateNotifSectionTargets();
-  show3DAlert("تم التحديث", "تم تحديث قائمة المتاجر المتاحة للاختيار.", "success");
-}
-
-function populateNotifSectionTargets() {
-  const reg = getRegistry();
-  const opts = `<option value="ALL">🌐 كل المتاجر (${Object.keys(reg.stores || {}).length})</option>` +
-    Object.values(reg.stores || {}).map(s => `<option value="${s.storeId}">${s.storeId} — ${s.nameAr}</option>`).join("");
-  const t1 = document.getElementById("sec-notif-target");
-  const t2 = document.getElementById("sec-upd-target");
-  if (t1) t1.innerHTML = opts;
-  if (t2) t2.innerHTML = opts;
-}
-
-async function sendSectionNotification(mode) {
-  const isUpd = mode === "update_alert";
-  const target = document.getElementById(isUpd ? "sec-upd-target" : "sec-notif-target").value;
-  const title = isUpd
-    ? `🚀 تحديث جديد متاح (الإصدار ${document.getElementById("sec-upd-ver").value.trim() || "الجديد"})`
-    : (document.getElementById("sec-notif-title").value.trim() || "تلميح من الإدارة");
-  const message = document.getElementById(isUpd ? "sec-upd-msg" : "sec-notif-msg").value.trim();
-  if (!message) return show3DAlert("تنبيه", "يرجى كتابة نص الرسالة أو تفاصيل التحديث أولاً.", "warning");
-  const reg = getRegistry();
-  const targets = target === "ALL" ? Object.keys(reg.stores || {}) : [target];
-  let sentCount = 0;
-  targets.forEach(sid => {
-    const st = reg.stores[sid];
-    if (!st) return;
-    if (!Array.isArray(st.storeNotifications)) st.storeNotifications = [];
-    st.storeNotifications.unshift({
-      id: "NTF-" + Date.now() + "-" + Math.random().toString(36).slice(2, 6),
-      title,
-      message,
-      type: isUpd ? "update_alert" : "custom_hint",
-      source: "licensing",
-      createdAt: new Date().toISOString(),
-      readBy: []
-    });
-    sentCount++;
-  });
-  await saveRegistry(reg);
-  document.getElementById(isUpd ? "sec-upd-msg" : "sec-notif-msg").value = "";
-  show3DAlert("تم الإرسال بنجاح!", `تم إطلاق ${isUpd ? "تنبيه التحديث الجديد" : "الإشعار"} إلى ${sentCount} متجر وسيظهر مضيئاً في جرس الإشعارات.`, "success");
-}
-
-</script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
   <script src="shared-core.js?v=20261210"></script>
@@ -1329,6 +1240,94 @@ async function sendPortalForgotCredentials() {
   }
 }
 
+
+function openSendNotificationModal() {
+  const reg = getRegistry();
+  const sel = document.getElementById("pn-target");
+  if (!sel) return;
+  sel.innerHTML = `<option value="ALL">🌐 كل المتاجر (${Object.keys(reg.stores || {}).length})</option>` +
+    Object.values(reg.stores || {}).map(s => `<option value="${s.storeId}">${s.storeId} — ${s.nameAr}</option>`).join("");
+  document.getElementById("pn-title").value = "تلميح من بوابة التراخيص";
+  document.getElementById("pn-msg").value = "";
+  document.getElementById("portal-notif-modal").classList.remove("hidden");
+}
+
+async function sendPortalNotification() {
+  const target = document.getElementById("pn-target").value;
+  const title = document.getElementById("pn-title").value.trim() || "إشعار إداري";
+  const message = document.getElementById("pn-msg").value.trim();
+  if (!message) return show3DAlert("تنبيه", "يرجى كتابة نص الرسالة أولاً.", "warning");
+  const reg = getRegistry();
+  const targets = target === "ALL" ? Object.keys(reg.stores || {}) : [target];
+  let sentCount = 0;
+  targets.forEach(sid => {
+    const st = reg.stores[sid];
+    if (!st) return;
+    if (!Array.isArray(st.storeNotifications)) st.storeNotifications = [];
+    st.storeNotifications.unshift({
+      id: "NTF-" + Date.now() + "-" + Math.random().toString(36).slice(2, 6),
+      title,
+      message,
+      source: "licensing",
+      createdAt: new Date().toISOString(),
+      readBy: []
+    });
+    sentCount++;
+  });
+  await saveRegistry(reg);
+  document.getElementById("portal-notif-modal").classList.add("hidden");
+  show3DAlert("تم الإرسال بنجاح!", `تم إرسال الإشعار إلى ${sentCount} متجر وسيرى المدير والموظفون جرس الإشعارات مضيئاً.`, "success");
+}
+
+
+async function refreshStoresForNotif() {
+  try {
+    if (typeof initFirebase === "function") await Promise.resolve(initFirebase()).then(() => { try { populateNotifSectionTargets(); } catch (e) {} });
+  } catch (e) {}
+  populateNotifSectionTargets();
+  show3DAlert("تم التحديث", "تم تحديث قائمة المتاجر المتاحة للاختيار.", "success");
+}
+
+function populateNotifSectionTargets() {
+  const reg = getRegistry();
+  const opts = `<option value="ALL">🌐 كل المتاجر (${Object.keys(reg.stores || {}).length})</option>` +
+    Object.values(reg.stores || {}).map(s => `<option value="${s.storeId}">${s.storeId} — ${s.nameAr}</option>`).join("");
+  const t1 = document.getElementById("sec-notif-target");
+  const t2 = document.getElementById("sec-upd-target");
+  if (t1) t1.innerHTML = opts;
+  if (t2) t2.innerHTML = opts;
+}
+
+async function sendSectionNotification(mode) {
+  const isUpd = mode === "update_alert";
+  const target = document.getElementById(isUpd ? "sec-upd-target" : "sec-notif-target").value;
+  const title = isUpd
+    ? `🚀 تحديث جديد متاح (الإصدار ${document.getElementById("sec-upd-ver").value.trim() || "الجديد"})`
+    : (document.getElementById("sec-notif-title").value.trim() || "تلميح من الإدارة");
+  const message = document.getElementById(isUpd ? "sec-upd-msg" : "sec-notif-msg").value.trim();
+  if (!message) return show3DAlert("تنبيه", "يرجى كتابة نص الرسالة أو تفاصيل التحديث أولاً.", "warning");
+  const reg = getRegistry();
+  const targets = target === "ALL" ? Object.keys(reg.stores || {}) : [target];
+  let sentCount = 0;
+  targets.forEach(sid => {
+    const st = reg.stores[sid];
+    if (!st) return;
+    if (!Array.isArray(st.storeNotifications)) st.storeNotifications = [];
+    st.storeNotifications.unshift({
+      id: "NTF-" + Date.now() + "-" + Math.random().toString(36).slice(2, 6),
+      title,
+      message,
+      type: isUpd ? "update_alert" : "custom_hint",
+      source: "licensing",
+      createdAt: new Date().toISOString(),
+      readBy: []
+    });
+    sentCount++;
+  });
+  await saveRegistry(reg);
+  document.getElementById(isUpd ? "sec-upd-msg" : "sec-notif-msg").value = "";
+  show3DAlert("تم الإرسال بنجاح!", `تم إطلاق ${isUpd ? "تنبيه التحديث الجديد" : "الإشعار"} إلى ${sentCount} متجر وسيظهر مضيئاً في جرس الإشعارات.`, "success");
+}
 </script>
 </body>
 </html>
