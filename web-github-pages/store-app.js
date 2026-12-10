@@ -1355,6 +1355,17 @@ async function sendGmRobotMessage() {
       reply = `عندك زرين للواتساب:<br>• <strong>طلب عن طريق WhatsApp:</strong> لإضافة وإدارة أرقام الاستقبال.<br>• <strong>WhatsApp Order:</strong> لتأكيد الطلبات الواردة (${pendWa} معلق حالياً) ثم تأكيد الاستلام لترحيلها للمبيعات والجرد والطباعة.`;
     } else if (/قاعدة|نسخة|ssdb|تصدير|استيراد|حفظ/.test(ql)) {
       reply = `لحفظ أو استرجاع نسخة احتياطية مشفرة:<br>1. افتح زر <strong>💾 قاعدة البيانات (.ssdb)</strong>.<br>2. اكتب كلمة سر التصدير واضغط <strong>📤 تصدير (.ssdb)</strong>.<br>3. للاسترجاع اختر الملف وأدخل نفس كلمة السر.`;
+    } else if (/اشتراك|تجديد|باقة|باقات|ترقية|خطة|خطط|تفعيل/.test(ql)) {
+      if (CURRENT_USER?.role !== "gm") {
+        reply = `تجديد الاشتراك وترقية الباقة من صلاحيات <strong>المدير العام</strong> فقط. يمكنك إبلاغ المدير العام لطلب التجديد.`;
+      } else {
+        reply = `بكل سرور! هذه خطط الاشتراك المتاحة حالياً لمتجرك (اختر الخطة لإرسال طلب التجديد إلى بوابة التراخيص فوراً):<br>
+        <div style="display:flex;flex-direction:column;gap:6px;margin-top:8px;">
+          <button class="btn3d btn-slate" style="padding:7px 10px;font-size:12px;justify-content:space-between;" onclick="robotRequestPlanRenewal('silver','النسخة الفضية (30 يوم)',15,30,40)"><span>🥈 النسخة الفضية — 30 يوم (40 منتج)</span><strong>15 د.أ</strong></button>
+          <button class="btn3d btn-gold" style="padding:7px 10px;font-size:12px;justify-content:space-between;" onclick="robotRequestPlanRenewal('gold','النسخة الذهبية (90 يوم)',35,90,120)"><span>🥇 النسخة الذهبية — 90 يوم (120 منتج)</span><strong>35 د.أ</strong></button>
+          <button class="btn3d btn-purple" style="padding:7px 10px;font-size:12px;justify-content:space-between;" onclick="robotRequestPlanRenewal('pro','النسخة البرو (395 يوم)',110,395,240)"><span>💎 النسخة البرو — 395 يوم (240 منتج)</span><strong>110 د.أ</strong></button>
+        </div>`;
+      }
     } else if (/فاتور|طباع|تقرير|تقارير|pdf|حراري/i.test(ql)) {
       reply = `• للفواتير: زر <strong>🖨️ الفواتير والنماذج</strong> يدعم A4 وحراري 80mm وحفظ PDF ورفع قالب Excel.<br>• للتقارير: زر <strong>📊 التقارير ونهاية اليوم</strong> يطبع التقارير اليومية والأسبوعية والشهرية والسنوية بنفس إطار وشعار الفاتورة!`;
     } else if (/دفع|كليك|فيزا|توصيل|مدن|شحن/.test(ql)) {
@@ -1377,20 +1388,76 @@ async function sendGmRobotMessage() {
 // ============================================================================
 // GOOGLE / EMAIL AUTH, FORGOT PASSWORD & DEVELOPER STUDIO UI PATCH
 // ============================================================================
+function robotRequestPlanRenewal(planId, planTitle, priceJOD, durationDays, maxProducts) {
+  if (!CURRENT_USER || CURRENT_USER.role !== "gm") return show3DAlert("غير مصرح", "صلاحية تجديد الاشتراك للمدير العام فقط.", "error");
+  document.getElementById("app-modal-root").innerHTML = `
+    <div class="modal-overlay"><div class="modal-box" style="max-width:460px;">
+      <h3 style="margin-top:0;color:var(--gold);">💎 إرسال طلب تجديد الاشتراك لبوابة التراخيص</h3>
+      <p style="font-size:13px;"><strong>الخطة المختارة:</strong> ${planTitle}<br><strong>القيمة:</strong> ${priceJOD} د.أ | <strong>الحد:</strong> ${maxProducts} منتج</p>
+      <label>اسم المدير / مقدم الطلب *</label>
+      <input id="rob-sub-name" value="${CURRENT_USER.name || ""}" />
+      <label>البريد الإلكتروني *</label>
+      <input id="rob-sub-email" type="email" value="${CURRENT_USER.email || ACTIVE_STORE.email || ""}" />
+      <label>رقم الهاتف *</label>
+      <input id="rob-sub-phone" value="${CURRENT_USER.phone || ACTIVE_STORE.phone || ""}" />
+      <label>طريقة الدفع</label>
+      <select id="rob-sub-pay" onchange="document.getElementById('rob-sub-proof-wrap').classList.toggle('hidden', this.value!=='cliq')">
+        <option value="cash">💵 كاش / تحويل مباشر</option>
+        <option value="cliq">⚡ CliQ (مع إرفاق إيصال)</option>
+      </select>
+      <div id="rob-sub-proof-wrap" class="hidden">
+        <label>صورة إثبات الدفع (CliQ)</label>
+        <input id="rob-sub-proof" type="file" accept="image/*" />
+      </div>
+      <div style="display:flex;gap:10px;margin-top:14px;">
+        <button class="btn3d btn-green" style="flex:1;justify-content:center;" onclick="submitRobotRenewal('${planId}','${planTitle}',${priceJOD},${durationDays},${maxProducts})">📤 إرسال لبوابة التراخيص</button>
+        <button class="btn3d btn-red" onclick="closeAppModal()">إلغاء</button>
+      </div>
+    </div></div>`;
+}
+
+async function submitRobotRenewal(planId, planTitle, priceJOD, durationDays, maxProducts) {
+  const name = document.getElementById("rob-sub-name").value.trim();
+  const email = document.getElementById("rob-sub-email").value.trim();
+  const phone = document.getElementById("rob-sub-phone").value.trim();
+  const pay = document.getElementById("rob-sub-pay").value;
+  if (!name || !email || !phone) return show3DAlert("بيانات ناقصة", "أدخل الاسم والبريد الإلكتروني والهاتف.", "warning");
+  let proof = "";
+  if (pay === "cliq") {
+    const pf = document.getElementById("rob-sub-proof").files[0];
+    if (!pf) return show3DAlert("تنبيه", "يرجى إرفاق صورة إيصال الدفع لـ CliQ.", "warning");
+    proof = await new Promise((res) => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(pf); });
+  }
+  const reqs = typeof getSubRequests === "function" ? getSubRequests() : [];
+  reqs.unshift({
+    requestId: "SUB-" + Date.now(),
+    storeId: ACTIVE_STORE.storeId,
+    storeName: ACTIVE_STORE.nameAr,
+    planId, planTitle, priceJOD, durationDays, maxProducts,
+    customerName: name, customerEmail: email, customerPhone: phone,
+    paymentMethod: pay, proofImage: proof, status: "pending", createdAt: new Date().toISOString()
+  });
+  if (typeof saveSubRequests === "function") await saveSubRequests(reqs);
+  closeAppModal();
+  const msgs = document.getElementById("gm-robot-messages");
+  if (msgs) msgs.innerHTML += `<div style="background:#064e3b;padding:8px 12px;border-radius:12px;">✅ تم إرسال طلب تجديد (${planTitle}) إلى بوابة التراخيص بنجاح!</div>`;
+  show3DAlert("تم الإرسال!", `تم إرسال طلب تجديد الاشتراك (${planTitle}) إلى بوابة التراخيص بنجاح!`, "success");
+}
+
 function openEmailSocialLoginModal() {
+  const savedDeviceEmail = localStorage.getItem("ss3d_device_email") || "";
   document.getElementById("app-modal-root").innerHTML = `
     <div class="modal-overlay"><div class="modal-box" style="max-width:440px;">
-      <h3 style="margin-top:0;color:var(--accent);">📧 المتابعة بحساب Google / Gmail أو البريد</h3>
-      <button class="btn3d btn-purple" style="width:100%;justify-content:center;margin-bottom:12px;" onclick="continueWithGoogleAuth()">🔵 المتابعة السريعة عبر Google / Gmail</button>
+      <h3 style="margin-top:0;color:var(--accent);">📧 المتابعة بالبريد الإلكتروني / Google</h3>
+      <p style="font-size:12px;color:var(--muted);">استخدم البريد الافتراضي على جهازك للدخول الفوري إذا كان حسابك مسجلاً، أو لإنشاء حساب عميل جديد تلقائياً.</p>
+      <button class="btn3d btn-purple" style="width:100%;justify-content:center;margin-bottom:12px;" onclick="continueWithGoogleAuth()">🔵 المتابعة السريعة بحساب Google على الجهاز</button>
       <hr style="border-color:#1e293b;margin:12px 0;" />
-      <label>أو أدخل بريدك الإلكتروني مباشرة (Gmail / Outlook / أي بريد):</label>
-      <input id="soc-email" type="email" placeholder="name@gmail.com" />
-      <label>الاسم (في حال كان حساباً جديداً)</label>
-      <input id="soc-name" placeholder="اسمك الكامل" />
-      <label>كلمة المرور (أو اتركها لتوليد دخول سريع)</label>
-      <input id="soc-pass" type="password" placeholder="••••••••" />
+      <label>البريد الإلكتروني على جهازك (Gmail / Outlook / أي بريد) *</label>
+      <input id="soc-email" type="email" autocomplete="email" value="${savedDeviceEmail}" placeholder="name@gmail.com" />
+      <label>الاسم (للمستخدم الجديد فقط)</label>
+      <input id="soc-name" autocomplete="name" placeholder="اسمك الكامل" />
       <div style="display:flex;gap:10px;margin-top:14px;">
-        <button class="btn3d btn-green" style="flex:1;justify-content:center;" onclick="continueWithEmailDirect()">✅ دخول / تسجيل بالبريد</button>
+        <button class="btn3d btn-green" style="flex:1;justify-content:center;" onclick="continueWithEmailDirect()">✅ متابعة الدخول / التسجيل</button>
         <button class="btn3d btn-red" onclick="closeAppModal()">إلغاء</button>
       </div>
     </div></div>`;
@@ -1400,6 +1467,7 @@ async function continueWithGoogleAuth() {
   if (typeof firebase !== "undefined" && firebase.auth) {
     try {
       const provider = new firebase.auth.GoogleAuthProvider();
+      provider.setCustomParameters({ prompt: "select_account" });
       const res = await firebase.auth().signInWithPopup(provider);
       const gUser = res.user;
       if (gUser && gUser.email) {
@@ -1407,31 +1475,37 @@ async function continueWithGoogleAuth() {
         return;
       }
     } catch (e) {
-      console.warn("Google popup fallback to email entry:", e);
+      console.warn("Google popup unavailable, using device email input:", e);
     }
   }
-  openEmailSocialLoginModal();
-  show3DAlert("المتابعة بالبريد", "أدخل بريد Gmail الخاص بك أدناه لإتمام الدخول أو التسجيل فوراً.", "info");
+  const inp = document.getElementById("soc-email");
+  if (inp) {
+    inp.focus();
+    show3DAlert("المتابعة بالبريد الافتراضي", "أدخل بريدك الإلكتروني المسجل على جهازك في الخانة أدناه واضغط (متابعة الدخول / التسجيل).", "info");
+  }
 }
 
 async function continueWithEmailDirect() {
-  const email = document.getElementById("soc-email").value.trim().toLowerCase();
-  const name = document.getElementById("soc-name").value.trim();
-  const pass = document.getElementById("soc-pass").value;
+  const email = (document.getElementById("soc-email")?.value || "").trim().toLowerCase();
+  const name = (document.getElementById("soc-name")?.value || "").trim();
   if (!email || !email.includes("@")) return show3DAlert("تنبيه", "أدخل بريداً إلكترونياً صحيحاً.", "warning");
-  await finalizeEmailAuthUser(email, name || email.split("@")[0], "", pass);
+  localStorage.setItem("ss3d_device_email", email);
+  await finalizeEmailAuthUser(email, name || email.split("@")[0], "");
 }
 
-async function finalizeEmailAuthUser(email, name, avatarUrl, customPass) {
-  let user = ACTIVE_STORE.users.find(x => x.email && x.email.toLowerCase() === email.toLowerCase());
+async function finalizeEmailAuthUser(email, name, avatarUrl) {
+  const normEmail = email.trim().toLowerCase();
+  let user = ACTIVE_STORE.users.find(x => x.email && x.email.trim().toLowerCase() === normEmail);
+  let isNew = false;
   if (!user) {
+    isNew = true;
     user = {
       id: "U-" + Date.now(),
-      username: email.split("@")[0] + "_" + Math.floor(10 + Math.random() * 89),
-      password: customPass || ("EM@" + Math.floor(1000 + Math.random() * 9000)),
+      username: normEmail.split("@")[0] + "_" + Math.floor(10 + Math.random() * 89),
+      password: "EM@" + Math.floor(1000 + Math.random() * 9000),
       role: "customer",
-      name: name || email.split("@")[0],
-      email,
+      name: name || normEmail.split("@")[0],
+      email: normEmail,
       phone: "",
       country: "الأردن",
       city: "عمان",
@@ -1445,21 +1519,22 @@ async function finalizeEmailAuthUser(email, name, avatarUrl, customPass) {
   }
   if (user.blocked) return show3DAlert("حساب محظور", "تم حظر هذا الحساب من قبل إدارة المتجر.", "error");
   CURRENT_USER = user;
+  localStorage.setItem("ss3d_device_email", normEmail);
   localStorage.setItem(STORAGE_KEYS.CURRENT_USER, JSON.stringify({ storeId: ACTIVE_STORE.storeId, userId: user.id }));
   closeAppModal();
   renderHeader();
-  show3DAlert("تم الدخول بنجاح", `مرحباً ${user.name}! تم ربط حسابك (${email}) بنجاح.`, "success");
+  show3DAlert(isNew ? "تم إنشاء الحساب والدخول!" : "مرحباً بعودتك!", `أهلاً ${user.name}! تم ${isNew ? "تسجيل حسابك الجديد" : "تسجيل دخولك"} عبر (${normEmail}) بنجاح.`, "success");
 }
 
 function openForgotCredentialsModal() {
   document.getElementById("app-modal-root").innerHTML = `
     <div class="modal-overlay"><div class="modal-box" style="max-width:440px;">
-      <h3 style="margin-top:0;color:var(--gold);">🔑 استرجاع اسم المستخدم أو كلمة المرور</h3>
-      <p style="font-size:13px;color:var(--muted);">أدخل البريد الإلكتروني المسجل بحسابك لإظهار اسم المستخدم الحالي وإرسال رابط تغيير كلمة المرور:</p>
+      <h3 style="margin-top:0;color:var(--gold);">🔑 استرجاع اسم المستخدم وكلمة المرور</h3>
+      <p style="font-size:13px;color:var(--muted);">أدخل بريدك الإلكتروني المسجل في المتجر، وسنقوم بإرسال اسم المستخدم وكلمة المرور الخاصة بك إلى بريدك الإلكتروني:</p>
       <label>البريد الإلكتروني المسجل *</label>
       <input id="rec-email" type="email" placeholder="example@gmail.com" />
       <div style="display:flex;gap:10px;margin-top:14px;">
-        <button class="btn3d btn-blue" style="flex:1;justify-content:center;" onclick="sendRecoveryLink()">📩 إرسال رابط الاسترجاع</button>
+        <button class="btn3d btn-blue" style="flex:1;justify-content:center;" onclick="sendRecoveryLink()">📩 إرسال بيانات الدخول لبريدي</button>
         <button class="btn3d btn-red" onclick="closeAppModal()">إلغاء</button>
       </div>
       <div id="rec-result-box" class="hidden" style="margin-top:14px;padding:12px;background:#020617;border-radius:12px;border:1px solid var(--green);"></div>
@@ -1467,32 +1542,25 @@ function openForgotCredentialsModal() {
 }
 
 function sendRecoveryLink() {
-  const email = document.getElementById("rec-email").value.trim().toLowerCase();
-  const user = ACTIVE_STORE.users.find(x => x.email && x.email.toLowerCase() === email);
-  if (!user) return show3DAlert("غير موجود", "لم نجد حساباً مسجلاً بهذا البريد الإلكتروني.", "error");
-
-  if (typeof firebase !== "undefined" && firebase.auth) {
-    try { firebase.auth().sendPasswordResetEmail(email).catch(() => {}); } catch (e) {}
+  const email = (document.getElementById("rec-email")?.value || "").trim().toLowerCase();
+  if (!email || !email.includes("@")) return show3DAlert("تنبيه", "أدخل بريداً إلكترونياً صحيحاً.", "warning");
+  const user = ACTIVE_STORE.users.find(x => x.email && x.email.trim().toLowerCase() === email);
+  if (!user) {
+    return show3DAlert("البريد غير مسجل", "لا يوجد حساب مسجل بهذا البريد الإلكتروني في المتجر.", "error");
   }
-  const box = document.getElementById("rec-result-box");
-  box.classList.remove("hidden");
-  box.innerHTML = `
-    <p style="margin:0 0 8px;">✅ تم التحقق من حسابك! اسم المستخدم الحالي هو: <strong style="color:var(--accent);">${user.username}</strong></p>
-    <label>أدخل كلمة المرور الجديدة لتطبيقها فوراً:</label>
-    <input id="rec-new-pass" type="password" placeholder="كلمة المرور الجديدة" />
-    <button class="btn3d btn-green" style="width:100%;justify-content:center;margin-top:10px;" onclick="applyRecoveredPassword('${user.id}')">💾 حفظ كلمة المرور الجديدة</button>
-  `;
-}
+  const subj = encodeURIComponent(`استرجاع بيانات الدخول — ${ACTIVE_STORE.nameAr}`);
+  const body = encodeURIComponent(`مرحباً ${user.name},
 
-async function applyRecoveredPassword(uid) {
-  const np = document.getElementById("rec-new-pass").value;
-  if (!np || np.length < 4) return show3DAlert("تنبيه", "أدخل كلمة مرور من 4 أحرف على الأقل.", "warning");
-  const u = ACTIVE_STORE.users.find(x => x.id === uid);
-  if (u) {
-    u.password = np;
-    await saveState(ACTIVE_STORE);
-    closeAppModal();
-    show3DAlert("تم التحديث", `تم تغيير كلمة المرور لحساب (${u.username}) بنجاح! يمكنك تسجيل الدخول الآن.`, "success");
+بيانات تسجيل الدخول الخاصة بك في متجر ${ACTIVE_STORE.nameAr} هي:
+• اسم المستخدم: ${user.username}
+• كلمة المرور: ${user.password}
+
+مع تحيات فريق ${ACTIVE_STORE.nameAr}`);
+  window.open(`mailto:${encodeURIComponent(email)}?subject=${subj}&body=${body}`, "_blank");
+  const box = document.getElementById("rec-result-box");
+  if (box) {
+    box.classList.remove("hidden");
+    box.innerHTML = `<p style="margin:0;color:#34d399;">✅ تم التحقق من بريدك الإلكتروني وتجهيز رسالة تتضمن اسم المستخدم وكلمة المرور لإرسالها إلى <strong>${email}</strong>.</p>`;
   }
 }
 

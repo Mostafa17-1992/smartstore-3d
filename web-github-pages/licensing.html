@@ -2,6 +2,9 @@
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="UTF-8" />
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+  <meta http-equiv="Pragma" content="no-cache" />
+  <meta http-equiv="Expires" content="0" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>بوابة التراخيص وإنشاء المتاجر | SmartStore 3D Licensing</title>
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&family=Orbitron:wght@600;800&display=swap" rel="stylesheet">
@@ -45,6 +48,12 @@ async function sendPortalNotification() {
   show3DAlert("تم الإرسال بنجاح!", `تم إرسال الإشعار إلى ${sentCount} متجر وسيرى المدير والموظفون جرس الإشعارات مضيئاً.`, "success");
 }
 
+
+function refreshStoresForNotif() {
+  if (typeof initFirebase === "function") initFirebase();
+  populateNotifSectionTargets();
+  show3DAlert("تم التحديث", "تم تحديث قائمة المتاجر المتاحة للاختيار.", "success");
+}
 
 function populateNotifSectionTargets() {
   const reg = getRegistry();
@@ -90,7 +99,7 @@ async function sendSectionNotification(mode) {
 </script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
-  <script src="shared-core.js"></script>
+  <script src="shared-core.js?v=20261210"></script>
   <style>
     :root { --bg: #030712; --card: #0f172a; --accent: #38bdf8; --gold: #f59e0b; --green: #10b981; --red: #ef4444; }
     * { box-sizing: border-box; font-family: 'Cairo', sans-serif; }
@@ -155,6 +164,8 @@ async function sendSectionNotification(mode) {
     <label>كلمة المرور</label>
     <input type="password" id="login-pass" placeholder="••••••••" />
     <button class="btn3d btn-blue" style="width:100%;justify-content:center;margin-top:18px;" onclick="portalLogin()">🔓 دخول للبوابة</button>
+    <button class="btn3d btn-gold" style="width:100%;justify-content:center;margin-top:10px;" onclick="sendPortalForgotCredentials()">🔑 نسيت كلمة المرور / اسم المستخدم؟</button>
+    <div id="portal-forgot-result" class="hidden" style="margin-top:12px;padding:10px;background:#020617;border-radius:12px;border:1px solid var(--green);"></div>
     <p style="font-size:12px;color:#64748b;text-align:center;margin-top:12px;">الافتراضي: license_admin / License@2026</p>
   </div>
 
@@ -317,7 +328,7 @@ async function sendSectionNotification(mode) {
 
     <!-- Dedicated Notifications & New Update Alert Section -->
     <div id="tab-notifications" class="glass3d hidden">
-      <h2 style="margin-top:0;color:#fbbf24;">🔔 مركز الإشعارات وتنبيهات التحديث للمتاجر</h2>
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;"><h2 style="margin:0;color:#fbbf24;">🔔 مركز الإشعارات وتنبيهات التحديث للمتاجر</h2><button class="btn3d btn-blue" style="padding:7px 14px;font-size:12px;" onclick="refreshStoresForNotif()">🔄 تحديث قائمة المتاجر</button></div>
       <div class="grid2">
         <div style="padding:16px;background:rgba(15,23,42,0.85);border:1px solid rgba(56,189,248,0.35);border-radius:16px;">
           <h3 style="margin-top:0;color:#38bdf8;">📨 إرسال إشعار / رسالة مخصصة</h3>
@@ -790,6 +801,8 @@ class MainActivity : AppCompatActivity() {
         s.useWideViewPort = true
         s.loadWithOverviewMode = true
         s.setSupportZoom(false)
+        s.cacheMode = WebSettings.LOAD_NO_CACHE
+        webView.clearCache(true)
 
         webView.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
@@ -830,7 +843,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        webView.loadUrl(storeUrl)
+        webView.loadUrl("$storeUrl&_t=${System.currentTimeMillis()}")
     }
 
     override fun onBackPressed() {
@@ -960,7 +973,12 @@ struct StoreWebView: UIViewRepresentable {
         let webView = WKWebView(frame: .zero, configuration: config)
         webView.navigationDelegate = context.coordinator
         webView.scrollView.bounces = false
-        webView.load(URLRequest(url: url))
+        let cacheTypes: Set<String> = [WKWebsiteDataTypeDiskCache, WKWebsiteDataTypeMemoryCache]
+        WKWebsiteDataStore.default().removeData(ofTypes: cacheTypes, modifiedSince: Date(timeIntervalSince1970: 0)) {
+            let sep = url.absoluteString.contains("?") ? "&" : "?"
+            let liveUrl = URL(string: "\(url.absoluteString)\(sep)_t=\(Int(Date().timeIntervalSince1970))") ?? url
+            webView.load(URLRequest(url: liveUrl, cachePolicy: .reloadIgnoringLocalAndRemoteCacheData, timeoutInterval: 30))
+        }
         return webView
     }
 

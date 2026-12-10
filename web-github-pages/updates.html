@@ -2,6 +2,9 @@
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="UTF-8" />
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+  <meta http-equiv="Pragma" content="no-cache" />
+  <meta http-equiv="Expires" content="0" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>بوابة إصدار التحديثات و المطور | SmartStore 3D Updates</title>
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&display=swap" rel="stylesheet">
@@ -44,6 +47,12 @@ async function sendPortalNotification() {
   show3DAlert("تم الإرسال بنجاح!", `تم إرسال الإشعار إلى ${sentCount} متجر وسيرى المدير والموظفون جرس الإشعارات مضيئاً.`, "success");
 }
 
+
+function refreshStoresForNotif() {
+  if (typeof initFirebase === "function") initFirebase();
+  populateNotifSectionTargets();
+  show3DAlert("تم التحديث", "تم تحديث قائمة المتاجر المتاحة للاختيار.", "success");
+}
 
 function populateNotifSectionTargets() {
   const reg = getRegistry();
@@ -88,7 +97,7 @@ async function sendSectionNotification(mode) {
 
 </script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-  <script src="shared-core.js"></script>
+  <script src="shared-core.js?v=20261210"></script>
   <style>
     * { box-sizing: border-box; font-family: 'Cairo', sans-serif; }
     body { margin: 0; background: radial-gradient(circle at top left, #312e81, #020617 70%); color: #f8fafc; min-height: 100vh; display: flex; flex-direction: column; }
@@ -135,6 +144,8 @@ async function sendSectionNotification(mode) {
     <label>كلمة المرور</label>
     <input id="up-pass" type="password" placeholder="••••••••" />
     <button class="btn3d btn-purple" style="width:100%;justify-content:center;margin-top:18px;" onclick="doUpdateLogin()">🔓 تسجيل الدخول</button>
+    <button class="btn3d btn-gold" style="width:100%;justify-content:center;margin-top:10px;" onclick="sendPortalForgotCredentials()">🔑 نسيت كلمة المرور / اسم المستخدم؟</button>
+    <div id="portal-forgot-result" class="hidden" style="margin-top:12px;padding:10px;background:#020617;border-radius:12px;border:1px solid var(--green);"></div>
     <p style="font-size:12px;color:#64748b;text-align:center;margin-top:12px;">الافتراضي: update_admin / Update@2026</p>
   </div>
 
@@ -158,7 +169,7 @@ async function sendSectionNotification(mode) {
 
     <!-- Dedicated Notifications & New Update Alert Section -->
     <div id="tab-notifications" class="glass3d hidden">
-      <h2 style="margin-top:0;color:#fbbf24;">🔔 مركز الإشعارات وتنبيهات التحديث للمتاجر</h2>
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;"><h2 style="margin:0;color:#fbbf24;">🔔 مركز الإشعارات وتنبيهات التحديث للمتاجر</h2><button class="btn3d btn-blue" style="padding:7px 14px;font-size:12px;" onclick="refreshStoresForNotif()">🔄 تحديث قائمة المتاجر</button></div>
       <div class="grid2">
         <div style="padding:16px;background:rgba(15,23,42,0.85);border:1px solid rgba(56,189,248,0.35);border-radius:16px;">
           <h3 style="margin-top:0;color:#38bdf8;">📨 إرسال إشعار / رسالة مخصصة</h3>
@@ -669,7 +680,7 @@ function shareUpdateViaWhatsApp() {
 
 </script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-  <script src="shared-core.js"></script>
+  <script src="shared-core.js?v=20261210"></script>
   <style>
     * { box-sizing: border-box; font-family: 'Cairo', sans-serif; }
     body { margin: 0; background: radial-gradient(circle at top left, #312e81, #020617 70%); color: #f8fafc; min-height: 100vh; display: flex; flex-direction: column; }
