@@ -720,6 +720,7 @@ const I18N = {
     password: "كلمة المرور",
     userOrEmailPlaceholder: "اسم المستخدم أو البريد",
     trackOrder: "تتبع الطلب",
+    activateBtn: "تفعيل",
     downloadApp: "تحميل التطبيق",
     downloadAppTitle: "📲 تحميل تطبيق المتجر",
     downloadAppSub: "اختر منصتك لتحميل التطبيق الرسمي للمتجر مباشرة:",
@@ -769,14 +770,7 @@ const I18N = {
     password: "Password",
     userOrEmailPlaceholder: "Username or Email",
     trackOrder: "Track Order",
-    downloadApp: "Download App",
-    downloadAppTitle: "📲 Download Store App",
-    downloadAppSub: "Choose your platform to download the official store app directly:",
-    downloadAndroid: "Download for Android (APK)",
-    downloadIos: "Download for iPhone (iOS)",
-    downloadWindows: "Download for Windows (EXE)",
-    directDownload: "Direct Download",
-    linkNotSetMsg: "Direct download link for this platform has not been set yet in the Licensing Portal.",
+    activateBtn: "Activate",
     downloadApp: "Download App",
     downloadAppTitle: "📲 Download Store App",
     downloadAppSub: "Choose your platform to download the official store app directly:",
@@ -802,3 +796,52 @@ const I18N = {
     copyright: "© All Rights Reserved to Eng. Mustafa Al-Fahmawi | Phone & WhatsApp: 962787774183"
   }
 };
+
+const THEME_OPT_EN = {
+  cyber3d: "🌙 Dark: Cyber 3D",
+  gold3d: "🌙 Dark: Royal Gold 3D",
+  emerald3d: "🌙 Dark: Emerald 3D",
+  obsidian3d: "🌙 Dark: Obsidian Neon 3D",
+  minimal3d: "🌙 Dark: Minimal 3D",
+  daylight3d: "☀️ Light: Daylight Sky 3D",
+  pearl3d: "☀️ Light: Pearl Gold 3D",
+  rose3d: "☀️ Light: Rose Crystal 3D"
+};
+const THEME_OPT_AR = {
+  cyber3d: "🌙 ليلي: Cyber 3D",
+  gold3d: "🌙 ليلي: Royal Gold 3D",
+  emerald3d: "🌙 ليلي: Emerald 3D",
+  obsidian3d: "🌙 ليلي: Obsidian Neon 3D",
+  minimal3d: "🌙 ليلي: Minimal 3D",
+  daylight3d: "☀️ نهاري: Daylight Sky 3D",
+  pearl3d: "☀️ نهاري: Pearl Gold 3D",
+  rose3d: "☀️ نهاري: Rose Crystal 3D"
+};
+const CURR_OPT_EN = {
+  JOD: "🇯🇴 Jordanian Dinar (JOD)",
+  SAR: "🇸🇦 Saudi Riyal (SAR)",
+  AED: "🇦🇪 UAE Dirham (AED)",
+  EGP: "🇪🇬 Egyptian Pound (EGP)",
+  SYP: "🇸🇾 Syrian Pound (SYP)",
+  USD: "🇺🇸 US Dollar (USD)"
+};
+const CURR_OPT_AR = {
+  JOD: "🇯🇴 دينار أردني (JOD)",
+  SAR: "🇸🇦 ريال سعودي (SAR)",
+  AED: "🇦🇪 درهم إماراتي (AED)",
+  EGP: "🇪🇬 جنيه مصري (EGP)",
+  SYP: "🇸🇾 ليرة سورية (SYP)",
+  USD: "🇺🇸 دولار أمريكي (USD)"
+};
+function translateSelectOptionsForLang(lang) {
+  const thSel = document.getElementById("sel-theme");
+  if (thSel) {
+    const map = lang === "en" ? THEME_OPT_EN : THEME_OPT_AR;
+    Array.from(thSel.options).forEach(o => { if (map[o.value]) o.textContent = map[o.value]; });
+  }
+  const curSel = document.getElementById("sel-currency");
+  if (curSel) {
+    const map = lang === "en" ? CURR_OPT_EN : CURR_OPT_AR;
+    Array.from(curSel.options).forEach(o => { if (map[o.value]) o.textContent = map[o.value]; });
+  }
+}

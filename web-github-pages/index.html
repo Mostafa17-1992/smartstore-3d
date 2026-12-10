@@ -12,7 +12,7 @@
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-  <script src="shared-core.js?v=20261210"></script>
+  <script src="shared-core.js?v=20261211"></script>
   <style>
     :root {
       --bg: radial-gradient(circle at top right, #1e1b4b, #020617 70%);
@@ -159,7 +159,7 @@
         <option value="USD">🇺🇸 دولار أمريكي (USD)</option>
       </select>
       <button class="btn3d btn-green" onclick="openAppDownloadModal()">📲 <span data-i18n="downloadApp">تحميل التطبيق</span></button>
-      <button class="btn3d btn-green" onclick="openAppDownloadModal()">📲 <span data-i18n="downloadApp">تحميل التطبيق</span></button>
+      
       <button class="btn3d btn-purple" onclick="openTrackOrderModal()">📦 <span data-i18n="trackOrder">تتبع الطلب</span></button>
       <button class="btn3d btn-gold" onclick="openCartModal()">🛒 <span data-i18n="cart">السلة</span> (<span id="cart-count">0</span>)</button>
     </div>
@@ -190,7 +190,7 @@
   <!-- STOREFRONT VIEW -->
   <main id="storefront-view">
     <div class="glass3d" style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;">
-      <input id="store-search" placeholder="ابحث عن منتج..." style="flex:1;min-width:200px;margin:0;" oninput="renderStoreProducts()" />
+      <input id="store-search" data-i18n-placeholder="searchPlaceholder" placeholder="ابحث عن منتج..." style="flex:1;min-width:200px;margin:0;" oninput="renderStoreProducts()" />
       <select id="store-cat-filter" style="width:auto;min-width:180px;margin:0;" onchange="renderStoreProducts()"></select>
     </div>
     <div id="custom-store-buttons-bar" class="hidden" style="display:flex;gap:10px;flex-wrap:wrap;margin:12px 0;"></div>
@@ -201,12 +201,12 @@
   <section id="dashboard-view" class="hidden">
     <div class="glass3d" style="margin-bottom:16px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
       <div>
-        <h2 style="margin:0;color:var(--gold);">🎛️ لوحة التحكم | <span id="dash-role-label"></span></h2>
+        <h2 style="margin:0;color:var(--gold);">🎛️ <span data-i18n="dashboard">لوحة التحكم</span> | <span id="dash-role-label"></span></h2>
         <div id="dash-license-status" style="font-size:13px;margin-top:4px;"></div>
       </div>
       <div style="display:flex;gap:8px;align-items:center;">
         <input id="manual-license-key" placeholder="XXXXX-XXXXX-XXXXX-XXXXX-XXXXX" style="width:240px;margin:0;font-family:monospace;" />
-        <button class="btn3d btn-green" onclick="activateManualKey()">🔑 تفعيل</button>
+        <button class="btn3d btn-green" onclick="activateManualKey()">🔑 <span data-i18n="activateBtn">تفعيل</span></button>
       </div>
     </div>
 
@@ -265,12 +265,12 @@
 
 <footer>
   <div id="footer-app-downloads" style="max-width:1100px;margin:0 auto 14px;display:flex;justify-content:center;gap:12px;flex-wrap:wrap;align-items:center;"></div>
-  <div id="footer-app-downloads" style="max-width:1100px;margin:0 auto 14px;display:flex;justify-content:center;gap:12px;flex-wrap:wrap;align-items:center;"></div>
+  
   <div id="footer-contact-methods" style="max-width:1100px;margin:0 auto 12px;display:flex;justify-content:center;gap:14px;flex-wrap:wrap;"></div>
   <div style="text-align:center;" data-i18n="copyright">جميع حقوق الطباعة والنشر محفوظة للمهندس مصطفى الفحماوي © 2026 | هاتف وواتساب: 962787774183</div>
 </footer>
 
-<script src="store-app.js?v=20261210"></script>
-<script src="dashboard-app.js?v=20261210"></script>
+<script src="store-app.js?v=20261211"></script>
+<script src="dashboard-app.js?v=20261211"></script>
 </body>
 </html>
