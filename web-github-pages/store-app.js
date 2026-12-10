@@ -14,28 +14,29 @@ window.addEventListener("DOMContentLoaded", async () => {
   localStorage.setItem(STORAGE_KEYS.ACTIVE_STORE, requestedStoreId);
   ACTIVE_STORE = await loadState(requestedStoreId);
 
-  // Restore session user if belongs to this store
-  applyCustomUiPatch();
-  const savedUser = localStorage.getItem(STORAGE_KEYS.CURRENT_USER) || sessionStorage.getItem(STORAGE_KEYS.CURRENT_USER);
-  if (savedUser) {
-    const parsed = JSON.parse(savedUser);
-    if (parsed.storeId === ACTIVE_STORE.storeId) {
-      CURRENT_USER = ACTIVE_STORE.users.find(u => u.id === parsed.userId) || null;
+  try { applyCustomUiPatch(); } catch (e) { console.warn(e); }
+  try {
+    const savedUser = localStorage.getItem(STORAGE_KEYS.CURRENT_USER) || sessionStorage.getItem(STORAGE_KEYS.CURRENT_USER);
+    if (savedUser) {
+      const parsed = JSON.parse(savedUser);
+      if (parsed && parsed.storeId === ACTIVE_STORE.storeId) {
+        CURRENT_USER = (ACTIVE_STORE.users || []).find(u => u.id === parsed.userId) || null;
+      }
     }
-  }
+  } catch (e) { console.warn(e); }
 
-  applyTheme(ACTIVE_STORE.theme || "cyber3d");
-  applyLanguage(CURRENT_LANG);
-  document.getElementById("sel-currency").value = currentCurrency;
-  renderHeader();
-  renderTicker();
-  renderAds();
-  renderFooterContacts();
-  if (typeof renderStoreAppDownloadStrip === "function") renderStoreAppDownloadStrip();
-  renderCategoriesFilter();
-  renderStoreProducts();
-  checkApiUpdatesForStore();
-  checkAutoDailyReportArchive();
+  try { applyTheme(ACTIVE_STORE.theme || "cyber3d"); } catch (e) {}
+  try { applyLanguage(CURRENT_LANG); } catch (e) {}
+  try { document.getElementById("sel-currency").value = currentCurrency; } catch (e) {}
+  try { renderHeader(); } catch (e) { console.warn(e); }
+  try { renderTicker(); } catch (e) {}
+  try { renderAds(); } catch (e) {}
+  try { renderFooterContacts(); } catch (e) {}
+  try { if (typeof renderStoreAppDownloadStrip === "function") renderStoreAppDownloadStrip(); } catch (e) {}
+  try { renderCategoriesFilter(); } catch (e) { console.warn(e); }
+  try { renderStoreProducts(); } catch (e) { console.error(e); }
+  try { checkApiUpdatesForStore(); } catch (e) {}
+  try { checkAutoDailyReportArchive(); } catch (e) {}
 
   // Live orange discount countdown updater
   setInterval(updateDiscountCountdowns, 1000);
@@ -288,6 +289,7 @@ function applyLanguage(lang) {
   });
   const searchEl = document.getElementById("store-search");
   if (searchEl) searchEl.placeholder = I18N[lang].searchPlaceholder;
+  if (typeof translateSelectOptionsForLang === "function") translateSelectOptionsForLang(lang);
   translateDomForLang(document.body, lang);
 }
 
@@ -648,9 +650,10 @@ function renderStoreProducts() {
   const cat = document.getElementById("store-cat-filter").value;
   const grid = document.getElementById("products-grid");
 
-  const filtered = ACTIVE_STORE.products.filter(p => {
+  const prods = Array.isArray(ACTIVE_STORE && ACTIVE_STORE.products) ? ACTIVE_STORE.products : [];
+  const filtered = prods.filter(p => {
     const matchCat = cat === "ALL" || p.categoryId === cat;
-    const matchQ = !q || p.nameAr.toLowerCase().includes(q) || p.nameEn.toLowerCase().includes(q) || (p.barcode||"").includes(q);
+    const matchQ = !q || (p.nameAr || "").toLowerCase().includes(q) || (p.nameEn || "").toLowerCase().includes(q) || (p.barcode || "").includes(q);
     return matchCat && matchQ;
   });
 

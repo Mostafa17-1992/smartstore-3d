@@ -23,7 +23,12 @@ struct StoreWebView: UIViewRepresentable {
         let webView = WKWebView(frame: .zero, configuration: config)
         webView.navigationDelegate = context.coordinator
         webView.scrollView.bounces = false
-        webView.load(URLRequest(url: url))
+        let cacheTypes: Set<String> = [WKWebsiteDataTypeDiskCache, WKWebsiteDataTypeMemoryCache]
+        WKWebsiteDataStore.default().removeData(ofTypes: cacheTypes, modifiedSince: Date(timeIntervalSince1970: 0)) {
+            let sep = url.absoluteString.contains("?") ? "&" : "?"
+            let liveUrl = URL(string: "\(url.absoluteString)\(sep)_t=\(Int(Date().timeIntervalSince1970))") ?? url
+            webView.load(URLRequest(url: liveUrl, cachePolicy: .reloadIgnoringLocalAndRemoteCacheData, timeoutInterval: 30))
+        }
         return webView
     }
 

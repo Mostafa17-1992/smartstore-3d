@@ -271,7 +271,7 @@ const WA_ICON_SVG = '<svg viewBox="0 0 32 32" width="18" height="18" style="vert
 // ============================================================================
 // 5. DEFAULT STORE FACTORY & REGISTRY PERSISTENCE
 // ============================================================================
-function createDefaultStore(storeId = "ST-1001", nameAr = "متجر النخبة الذكي 3D", nameEn = "Smart Elite 3D Store", gmUser = "gm_admin", gmPass = "GM@2026!", staffUser = "staff_1", staffPass = "Staff@2026", days = 365, maxProducts = 240, maxCategories = -1, logo = "") {
+function createDefaultStore(storeId = "ST-1001", nameAr = "المتجر الذكي", nameEn = "Smart Store", gmUser = "gm_admin", gmPass = "GM@2026!", staffUser = "staff_1", staffPass = "Staff@2026", days = 365, maxProducts = 240, maxCategories = -1, logo = "") {
   const expires = new Date(Date.now() + days * 86400000).toISOString();
   return {
     storeId,
@@ -379,8 +379,8 @@ function createDefaultStore(storeId = "ST-1001", nameAr = "متجر النخبة
     ticker: {
       enabled: true, designId: 1, font: "Cairo", fontSize: 15, color: "#ffffff",
       customFonts: [],
-      textAr: "🔥 أهلاً بكم في متجر النخبة الذكي 3D — شحن سريع لجميع المحافظات والدول العربية — خصومات تصل إلى 30%!",
-      textEn: "🔥 Welcome to Smart Elite 3D Store — Fast Shipping & Up to 30% Off!"
+      textAr: "🔥 أهلاً بكم في المتجر الذكي — شحن سريع لجميع المحافظات والدول العربية — خصومات تصل إلى 30%!",
+      textEn: "🔥 Welcome to Smart Store — Fast Shipping & Up to 30% Off!"
     },
     paymentMethods: { visa: true, cod: true, cliq: true, list: [{ id: "cod", nameAr: "الدفع عند الاستلام", nameEn: "Cash on Delivery", enabled: true, requireProof: false }, { id: "visa", nameAr: "بطاقة Visa", nameEn: "Visa Card", enabled: true, requireProof: false }, { id: "cliq", nameAr: "كليك | Cliq", nameEn: "Cliq", enabled: true, requireProof: true }] },
     deliveryFees: { "عمان": 3, "إربد": 2, "الزرقاء": 3, "العقبة": 5, "الرياض": 10, "دبي": 12 },
@@ -704,7 +704,7 @@ function printHTMLWindow(htmlContent) {
 // ============================================================================
 const I18N = {
   ar: {
-    storeTitle: "متجر النخبة الذكي 3D",
+    storeTitle: "المتجر الذكي",
     login: "تسجيل دخول",
     register: "تسجيل جديد",
     logout: "تسجيل خروج",
@@ -754,7 +754,7 @@ const I18N = {
     copyright: "© جميع الحقوق محفوظة للمهندس مصطفى الفحماوي | هاتف وواتساب: 962787774183"
   },
   en: {
-    storeTitle: "Smart Elite 3D Store",
+    storeTitle: "Smart Store",
     login: "Login",
     register: "Register",
     logout: "Logout",
