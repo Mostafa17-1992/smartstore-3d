@@ -1080,7 +1080,25 @@ async function saveStoreInfo() {
 function printReportWindow(title) {
   const delivered = ACTIVE_STORE.orders.filter(o => o.status === "delivered");
   const total = delivered.reduce((s, o) => s + Number(o.subtotal || 0), 0);
-  printHTMLWindow(`<html dir="rtl" lang="ar"><body style="font-family:Cairo,sans-serif;padding:20px;"><h2>${ACTIVE_STORE.nameAr} - ${title}</h2><p>التاريخ: ${new Date().toLocaleString("ar-JO")}</p><p>عدد الطلبات المسلمة: <strong>${delivered.length}</strong> | إجمالي المبيعات: <strong>${total.toFixed(2)} د.أ</strong></p><hr><p>حقوق الطباعة والنشر محفوظة للمهندس مصطفى الفحماوي | 962787774183</p></body></html>`);
+  const purch = (ACTIVE_STORE.purchases || []).reduce((s, p) => s + Number(p.amount || 0), 0);
+  const net = total - purch;
+  const summaryHtml = `
+    <div>عدد الطلبات المسلمة: <strong>${delivered.length}</strong></div>
+    <div>إجمالي المبيعات: <strong>${total.toFixed(2)} JOD</strong></div>
+    <div>إجمالي المشتريات: <strong>${purch.toFixed(2)} JOD</strong></div>
+    <div style="font-size:15px;margin-top:4px;">صافي الربح التقديري: <strong>${net.toFixed(2)} JOD</strong></div>
+  `;
+  const rows = delivered.slice(0, 50).map((o, idx) => `
+    <tr>
+      <td>${idx + 1}</td>
+      <td>${o.id}</td>
+      <td>${o.customerName} (${o.city || "-"})</td>
+      <td>${new Date(o.createdAt).toLocaleDateString("ar-JO")}</td>
+      <td>${(Number(o.subtotal||0)+Number(o.deliveryFee||0)).toFixed(2)} JOD</td>
+    </tr>
+  `).join("") || '<tr><td colspan="5">لا توجد طلبات مسلمة</td></tr>';
+  const tableHtml = `<table><thead><tr><th>#</th><th>رقم الطلب</th><th>العميل</th><th>التاريخ</th><th>الإجمالي</th></tr></thead><tbody>${rows}</tbody></table>`;
+  printHTMLWindow(buildReportHTML(ACTIVE_STORE, title, summaryHtml, tableHtml, "A4"));
 }
 
 async function addPurchaseRecord() {
@@ -1420,8 +1438,25 @@ function openPeriodReport(period) {
 }
 
 function printFormattedReport(title, count, total, paper) {
-  const isTh = paper === "80mm";
-  printHTMLWindow(`<!DOCTYPE html><html dir="rtl" lang="ar"><head><meta charset="UTF-8"><style>@page{size:${isTh?"80mm auto":"A4"};margin:${isTh?"4mm":"15mm"};}body{font-family:Cairo,sans-serif;width:${isTh?"80mm":"210mm"};margin:0 auto;font-size:${isTh?"11px":"14px"};}</style></head><body><h2>${ACTIVE_STORE.nameAr}</h2><h3>${title}</h3><p>التاريخ: ${new Date().toLocaleString("ar-JO")}</p><p>الطلبات المسلمة: <strong>${count}</strong><br>إجمالي المبيعات: <strong>${total.toFixed(2)} د.أ</strong></p><hr><p style="font-size:11px;">حقوق الطباعة والنشر محفوظة للمهندس مصطفى الفحماوي | 962787774183</p></body></html>`);
+  const delivered = ACTIVE_STORE.orders.filter(o => o.status === "delivered");
+  const purch = (ACTIVE_STORE.purchases || []).reduce((s, p) => s + Number(p.amount || 0), 0);
+  const net = Number(total || 0) - purch;
+  const summaryHtml = `
+    <div>عدد الطلبات المسلمة: <strong>${count}</strong></div>
+    <div>إجمالي المبيعات: <strong>${Number(total || 0).toFixed(2)} JOD</strong></div>
+    <div>إجمالي المشتريات: <strong>${purch.toFixed(2)} JOD</strong></div>
+    <div style="font-size:15px;margin-top:4px;">صافي الربح التقديري: <strong>${net.toFixed(2)} JOD</strong></div>
+  `;
+  const rows = delivered.slice(0, 50).map((o, idx) => `
+    <tr>
+      <td>${idx + 1}</td>
+      <td>${o.id}</td>
+      <td>${o.customerName}</td>
+      <td>${(Number(o.subtotal||0)+Number(o.deliveryFee||0)).toFixed(2)} JOD</td>
+    </tr>
+  `).join("") || '<tr><td colspan="4">لا توجد طلبات في هذه الفترة</td></tr>';
+  const tableHtml = `<table><thead><tr><th>#</th><th>رقم الطلب</th><th>العميل</th><th>الإجمالي</th></tr></thead><tbody>${rows}</tbody></table>`;
+  printHTMLWindow(buildReportHTML(ACTIVE_STORE, title, summaryHtml, tableHtml, paper || "A4"));
 }
 
 
@@ -1746,4 +1781,11 @@ async function refreshActiveStoreFromCloud() {
       renderDashTabContent();
     }
   } catch (e) { console.warn("Cloud refresh error:", e); }
+}
+
+async function saveAiGeminiKey() {
+  if (!ACTIVE_STORE.aiAssistant) ACTIVE_STORE.aiAssistant = {};
+  ACTIVE_STORE.aiAssistant.geminiApiKey = (document.getElementById("ai-gemini-key")?.value || "").trim();
+  await saveState(ACTIVE_STORE);
+  show3DAlert("تم الحفظ", ACTIVE_STORE.aiAssistant.geminiApiKey ? "تم تفعيل مفتاح Gemini API للمساعد الذكي وروبوت الإدارة!" : "تم مسح المفتاح والاعتماد على المحرك الذكي المدمج.", "success");
 }

@@ -860,119 +860,213 @@ function toggleAiChat() {
   }
 }
 
+let AI_CHAT_HISTORY = [];
+let GM_ROBOT_HISTORY = [];
+
+async function callStoreGeminiAI(systemPrompt, historyArr, userMessage) {
+  const apiKey = (ACTIVE_STORE?.aiAssistant?.geminiApiKey || "").trim();
+  if (!apiKey) return null;
+  try {
+    const contents = [
+      ...historyArr.slice(-6).map(h => ({ role: h.role, parts: [{ text: h.text }] })),
+      { role: "user", parts: [{ text: userMessage }] }
+    ];
+    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        system_instruction: { parts: [{ text: systemPrompt }] },
+        contents,
+        generationConfig: { temperature: 0.7, maxOutputTokens: 450 }
+      })
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    const txt = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
+    return txt ? txt.replace(/\n/g, "<br>").replace(/\*\*(.*?)\*\*/g, "<strong>$1</strong>") : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+function smartSearchStoreProducts(query) {
+  const stop = new Set(["شو","في","عندكم","بدي","ابغى","اريد","كم","سعر","اسعار","ممكن","عن","على","من","هذا","هذه","متوفر","موجود","لو","سمحت","يا","اخوي","اختي","هل","وش"]);
+  const tokens = query.toLowerCase().replace(/[؟?!.,،]/g, " ").split(/\s+/).filter(w => w.length >= 2 && !stop.has(w));
+  const prods = ACTIVE_STORE.products || [];
+  if (!tokens.length) return [];
+  const scored = prods.map(p => {
+    const cat = (ACTIVE_STORE.categories || []).find(c => c.id === p.categoryId);
+    const hay = `${p.nameAr || ""} ${p.nameEn || ""} ${p.descAr || ""} ${p.descEn || ""} ${cat?.nameAr || ""} ${cat?.nameEn || ""}`.toLowerCase();
+    let score = 0;
+    if (hay.includes(query.toLowerCase())) score += 10;
+    tokens.forEach(t => { if (hay.includes(t)) score += 3; });
+    return { p, score };
+  }).filter(x => x.score > 0).sort((a, b) => b.score - a.score);
+  return scored.map(x => x.p);
+}
+
 async function sendAiMessage() {
-  const inp = document.getElementById("ai-chat-input");
+  const inp = document.getElementById("ai-input");
   const q = inp.value.trim();
   if (!q) return;
   inp.value = "";
-  const msgs = document.getElementById("ai-chat-messages");
+  const msgs = document.getElementById("ai-messages");
   msgs.innerHTML += `<div style="background:#0284c7;padding:8px 12px;border-radius:12px;align-self:flex-end;">${q}</div>`;
 
   const ql = q.toLowerCase();
   let reply = "";
   let intent = "استفسار عام";
-  let topic = "خدمة العملاء";
+  let topic = "تفاعل عام";
   let prodMatchName = "";
   let gapDetected = false;
   let sentiment = "محايد";
 
+  const prods = ACTIVE_STORE.products || [];
+  const cats = ACTIVE_STORE.categories || [];
+  const wa = (ACTIVE_STORE.whatsappOrderNumbers && ACTIVE_STORE.whatsappOrderNumbers[0]) || ACTIVE_STORE.whatsapp || "962787774183";
+
   // 1. Check if user accepted extra internet info after previous offer
-  if (LAST_AI_PENDING_EXT_QUERY && (q.includes("نعم") || q.includes("اه") || q.includes("أه") || q.includes("يب") || q.includes("جمع") || q.includes("yes"))) {
+  if (LAST_AI_PENDING_EXT_QUERY && /^(نعم|اه|أه|ايوة|أيوه|يب|تمام|اجمع|جمع|yes|ok)/i.test(ql)) {
     const pName = LAST_AI_PENDING_EXT_QUERY;
     LAST_AI_PENDING_EXT_QUERY = "";
-    reply = `تمام! إليك نبذة عامة إضافية عن (${pName}) من المصادر المفتوحة:<br>• يُنصح دائماً بمراجعة التوافقية والاستخدام اليومي وحفظ المنتج بعيداً عن الرطوبة والحرارة العالية.<br><small style="color:#f59e0b;">⚠️ تنبيه: هذه المعلومات الإضافية عامة وقد لا تكون بدقة تفاصيل متجرنا المعتمدة. للمواصفات الرسمية تواصل مع فريقنا عبر واتساب.</small>`;
-    intent = "استفسار قبل الشراء";
-    topic = "طلب تفاصيل إضافية";
-    prodMatchName = pName;
+    reply = `تمام! إليك نبذة عامة إضافية عن (<strong>${pName}</strong>):<br>• يُنصح بمراجعة التوافقية والاستخدام اليومي وحفظ المنتج بعيداً عن الرطوبة والحرارة المباشرة.<br><small style="color:#f59e0b;">⚠️ تنبيه: هذه المعلومات الإضافية عامة وقد لا تكون بدقة تفاصيل متجرنا المعتمدة. للمواصفات الرسمية تواصل مع فريقنا عبر واتساب.</small>`;
+    intent = "استفسار قبل الشراء"; topic = "طلب تفاصيل إضافية"; prodMatchName = pName; sentiment = "إيجابي";
   }
   // 2. Strict Scope Check (off-topic filter)
   else if (/سياس|انتخاب|برمج|كود|بايثون|رياضيات|طقس|أخبار|كرة قدم|طبخ|فيلم|مسلسل/.test(ql)) {
-    reply = `بعتذر منك بلطف، نطاق مساعدتي مخصص حصراً لمتجر **${ACTIVE_STORE.nameAr}** ومنتجاته وطلباته وسياسات الشحن والدفع. كيف بقدر أخدمك اليوم داخل المتجر؟`;
-    intent = "خارج النطاق";
-    topic = "أسئلة خارج المتجر";
+    reply = `بعتذر منك بلطف، نطاق مساعدتي مخصص حصراً لمتجر <strong>${ACTIVE_STORE.nameAr}</strong> ومنتجاته وطلباته وسياسات الشحن والدفع. كيف بقدر أخدمك اليوم داخل المتجر؟`;
+    intent = "خارج النطاق"; topic = "أسئلة خارج المتجر";
   }
   // 3. Refund / Compensation strict GM-only rule
   else if (/استرداد|استرجاع|تعويض|ترجيع|فلوس|مصاري|refund|return/.test(ql)) {
-    const wa = (ACTIVE_STORE.whatsappOrderNumbers && ACTIVE_STORE.whatsappOrderNumbers[0]) || ACTIVE_STORE.whatsapp || "962787774183";
-    reply = `بعتذر منك على أي إزعاج واجهته. صلاحيات الاسترداد أو التعويض محصورة بالمدير العام للمتجر فقط لضمان حقك الكامل.<br>يرجى تزويدي برقم الطلب وتفاصيل المشكلة، أو الضغط مباشرة للتواصل مع الإدارة عبر واتساب: <a href="https://wa.me/${wa}" target="_blank" style="color:#34d399;font-weight:700;">تواصل الآن عبر WhatsApp</a>.`;
-    intent = "شكوى";
-    topic = "الاسترداد والتعويض";
-    sentiment = "مستاء";
+    reply = `بعتذر منك على أي إزعاج واجهته. صلاحيات الاسترداد أو التعويض محصورة بالمدير العام للمتجر فقط لضمان حقك الكامل.<br>يرجى تزويدي برقم الطلب وتفاصيل المشكلة، أو التواصل مباشرة مع الإدارة عبر واتساب: <a href="https://wa.me/${wa}" target="_blank" style="color:#34d399;font-weight:700;">تواصل الآن عبر WhatsApp</a>.`;
+    intent = "شكوى"; topic = "الاسترداد والتعويض"; sentiment = "مستاء";
   }
-  // 4. Order tracking / delay / payment problem
-  else if (/طلب|تأخر|وين|تتبع|دفع|كليك|فيزا|order|track/.test(ql)) {
-    intent = "تتبع/مشكلة طلب";
-    topic = "حالة الطلبات والتوصيل";
-    if (/تأخر|مشكلة|غلط|خطأ|خراب/.test(ql)) sentiment = "مستاء";
-    if (!CURRENT_USER) {
-      reply = "يا هلا! لحتى أقدر أشيكلك على طلبك فوراً، سجل دخولك بحسابك أو اضغط على زر (تتبع الطلب) بالأعلى برقم التتبع. وإذا واجهتك مشكلة بالطلب، تواصل معنا فوراً على واتساب وسنحلها لك!";
-    } else {
-      const myOrds = (ACTIVE_STORE.orders || []).filter(o => o.customerId === CURRENT_USER.id);
-      if (myOrds.length) {
-        const o = myOrds[0];
-        reply = `أهلاً ${CURRENT_USER.name}، آخر طلب إلك رقمه **${o.id}** وحالته الحالية: **${o.status}** (التوصيل لـ ${o.city}: ${o.deliveryFee} د.أ). إذا حابب مساعدة أسرع بخصوصه، اضغط زر الواتساب تحت.`;
-        sentiment = "إيجابي";
-      } else {
-        reply = "ما لقيت طلبات مسجلة بحسابك حالياً، بس بتقدر تطلب بأي وقت من المتجر أو تطلب طلب سريع بالواتساب بدون تسجيل!";
-      }
+  // 4. Try Real Gemini AI first if API key is configured
+  else {
+    const catalogBrief = prods.slice(0, 40).map(p => `- ${p.nameAr} (${p.nameEn || ""}): السعر ${p.discountPrice || p.price} د.أ، المخزون ${p.stock}، الوصف: ${(p.descAr || "لا يوجد وصف").slice(0, 90)}`).join("\n");
+    const feesBrief = Object.entries(ACTIVE_STORE.deliveryFees || {}).map(([c, f]) => `${c}: ${f} د.أ`).join("، ");
+    const pmsBrief = (ACTIVE_STORE.paymentMethods?.list || []).filter(m => m.enabled).map(m => m.nameAr).join("، ");
+    const sysPrompt = `أنت مساعد المبيعات الذكي الودود لمتجر "${ACTIVE_STORE.nameAr}". تحدث بلهجة عربية دافئة ومهنية قريبة من الإنسان. أجب فقط بناءً على بيانات المتجر التالية ولا تختلق مواصفات غير موجودة. إذا لم تتوفر معلومة اسأل العميل إذا يحب أن تجمع له نبذة عامة مع تحذير أنها قد لا تكون دقيقة كالمتجر. الاسترداد والتعويض للمدير العام فقط عبر واتساب (${wa}).\nالمنتجات:\n${catalogBrief}\nالتصنيفات: ${cats.map(c=>c.nameAr).join("، ")}\nالتوصيل: ${feesBrief}\nالدفع: ${pmsBrief}\nساعات العمل: ${ACTIVE_STORE.hours || "-"} | العنوان: ${ACTIVE_STORE.address || "-"}`;
+
+    const geminiReply = await callStoreGeminiAI(sysPrompt, AI_CHAT_HISTORY, q);
+    if (geminiReply) {
+      reply = geminiReply;
+      intent = "استفسار قبل الشراء";
+      topic = "محادثة ذكية (Gemini)";
+      sentiment = "إيجابي";
     }
   }
-  // 5. Product comparison
-  else if (/قارن|فرق|أفضل|احسن|compare/.test(ql) && ACTIVE_STORE.products.length >= 2) {
-    const p1 = ACTIVE_STORE.products[0];
-    const p2 = ACTIVE_STORE.products[1];
-    const pr1 = p1.discountPrice || p1.price;
-    const pr2 = p2.discountPrice || p2.price;
-    reply = `أكيد! هي مقارنة سريعة بين أبرز خيارين عندنا:<br>
-    <table style="width:100%;font-size:11px;margin-top:6px;border-collapse:collapse;">
-      <tr><th style="border-bottom:1px solid #334155;">المنتج</th><th style="border-bottom:1px solid #334155;">السعر</th><th style="border-bottom:1px solid #334155;">المتوفر</th></tr>
-      <tr><td>${p1.nameAr}</td><td>${formatPrice(pr1, CURRENT_LANG)}</td><td>${p1.stock}</td></tr>
-      <tr><td>${p2.nameAr}</td><td>${formatPrice(pr2, CURRENT_LANG)}</td><td>${p2.stock}</td></tr>
-    </table>
-    احكيلي شو احتياجك بالضبط لحتى أرشحلك الأنسب إلك!`;
-    intent = "مقارنة";
-    topic = "مقارنة المنتجات";
-    sentiment = "إيجابي";
-  }
-  // 6. Custom GM Q&A
-  else {
-    const qa = (ACTIVE_STORE.aiAssistant?.qaList || []).find(item => q.includes(item.qAr) || item.qAr.includes(q));
+
+  // 5. Smart Local Engine if Gemini key is not set or failed
+  if (!reply) {
+    const qa = (ACTIVE_STORE.aiAssistant?.qaList || []).find(item => ql.includes((item.qAr||"").toLowerCase()) || (item.qAr||"").toLowerCase().includes(ql));
     if (qa) {
       reply = CURRENT_LANG === "ar" ? qa.aAr : qa.aEn;
-      intent = "استفسار قبل الشراء";
-      topic = qa.qAr;
-      sentiment = "إيجابي";
-    } else {
-      const prod = ACTIVE_STORE.products.find(p => q.includes(p.nameAr) || ql.includes((p.nameEn || "").toLowerCase()));
-      if (prod) {
+      intent = "استفسار قبل الشراء"; topic = qa.qAr; sentiment = "إيجابي";
+    }
+    else if (/^(مرحب|اهلا|أهلا|هلا|السلام|صباح|مساء|كيفك|شلونك|اخبارك|يعطيك|هلو|hi|hello|hey)/.test(ql)) {
+      const catNames = cats.slice(0, 4).map(c => c.nameAr).join("، ");
+      const greetings = [
+        `يا هلا ومية مرحبا فيك بمتجر <strong>${ACTIVE_STORE.nameAr}</strong>! 😊 عندنا أقسام مميزة مثل (${catNames || "منتجاتنا المتنوعة"}). احكيلي شو بتدور عليه اليوم وأنا بساعدك تختار الأنسب!`,
+        `أهلاً وسهلاً بك يا غالي! نورت <strong>${ACTIVE_STORE.nameAr}</strong> ✨. تقدر تسألني عن أي منتج، مقارنة الأسعار، العروض، أو التوصيل، وأنا جاهز أساعدك فوراً.`
+      ];
+      reply = greetings[AI_CHAT_HISTORY.length % greetings.length];
+      intent = "ترحيب"; topic = "بداية المحادثة"; sentiment = "إيجابي";
+    }
+    else if (/شكر|يسلم|ممتاز|رائع|يعطيك العافي|thank/.test(ql)) {
+      reply = `العفو يا غالي، هذا واجبنا في <strong>${ACTIVE_STORE.nameAr}</strong>! 🌟 إذا احتجت أي مساعدة إضافية أو حابب تقارن بين منتجات معينة أنا موجود دائماً.`;
+      intent = "شكر"; topic = "رضا العميل"; sentiment = "إيجابي";
+    }
+    else if (/طلب|تأخر|وين|تتبع|شحنتي|order|track/.test(ql)) {
+      intent = "تتبع/مشكلة طلب"; topic = "حالة الطلبات والتوصيل";
+      if (/تأخر|مشكلة|غلط|خطأ|خراب/.test(ql)) sentiment = "مستاء";
+      if (!CURRENT_USER) {
+        reply = `لحتى أشيكلك على طلبك فوراً، سجل دخولك أو اضغط على زر <strong>📦 تتبع الطلب</strong> بالأعلى وأدخل رقم التتبع. وإذا واجهتك أي مشكلة تواصل معنا مباشرة على <a href="https://wa.me/${wa}" target="_blank" style="color:#34d399;">واتساب</a>!`;
+      } else {
+        const myOrds = (ACTIVE_STORE.orders || []).filter(o => o.customerId === CURRENT_USER.id);
+        if (myOrds.length) {
+          const o = myOrds[0];
+          reply = `أهلاً ${CURRENT_USER.name}، آخر طلب إلك رقمه <strong>${o.id}</strong> وحالته الحالية: <strong>${o.status}</strong> (التوصيل لـ ${o.city}: ${o.deliveryFee} د.أ). إذا بدك متابعة أسرع اضغط زر الواتساب تحت.`;
+          sentiment = "إيجابي";
+        } else {
+          reply = `ما لقيت طلبات مسجلة بحسابك حالياً يا ${CURRENT_USER.name}، بس بتقدر تطلب بأي وقت من المتجر أو تطلب طلب سريع بالواتساب!`;
+        }
+      }
+    }
+    else if (/قارن|فرق|أفضل|احسن|مقارن|compare/.test(ql) && prods.length >= 2) {
+      const matched = smartSearchStoreProducts(q);
+      const p1 = matched[0] || prods[0];
+      const p2 = matched[1] || (prods[0].id === p1.id ? prods[1] : prods[0]);
+      reply = `أكيد! هي مقارنة سريعة بين خيارين مناسبين:<br>
+      <table style="width:100%;font-size:11px;margin-top:6px;border-collapse:collapse;">
+        <tr><th style="border-bottom:1px solid #334155;">المنتج</th><th style="border-bottom:1px solid #334155;">السعر</th><th style="border-bottom:1px solid #334155;">المتوفر</th></tr>
+        <tr><td>${p1.nameAr}</td><td>${formatPrice(p1.discountPrice || p1.price, CURRENT_LANG)}</td><td>${p1.stock}</td></tr>
+        <tr><td>${p2.nameAr}</td><td>${formatPrice(p2.discountPrice || p2.price, CURRENT_LANG)}</td><td>${p2.stock}</td></tr>
+      </table>
+      احكيلي شو ميزانيتك أو استخدامك لحتى أرشحلك الأنسب إلك!`;
+      intent = "مقارنة"; topic = "مقارنة المنتجات"; sentiment = "إيجابي";
+    }
+    else if (/أرخص|ارخص|رخيص|اقل سعر|أقل سعر|cheapest/.test(ql) && prods.length) {
+      const sorted = [...prods].sort((a, b) => (a.discountPrice || a.price) - (b.discountPrice || b.price)).slice(0, 3);
+      reply = `أقل الأسعار المتوفرة عندنا حالياً:<br>` + sorted.map((p, i) => `${i+1}. <strong>${p.nameAr}</strong> — بسعر <strong>${formatPrice(p.discountPrice || p.price, CURRENT_LANG)}</strong> (متوفر: ${p.stock})`).join("<br>");
+      intent = "استفسار قبل الشراء"; topic = "البحث حسب السعر"; sentiment = "إيجابي";
+    }
+    else if (/أغلى|اغلى|فخم|مميز|عروض|خصم|تخفيض|offer|discount/.test(ql) && prods.length) {
+      const discounts = prods.filter(p => p.discountPrice && Number(p.discountPrice) < Number(p.price));
+      const list = (discounts.length ? discounts : [...prods].sort((a,b) => b.price - a.price)).slice(0, 3);
+      reply = (discounts.length ? `🔥 أبرز العروض والخصومات الحالية عندنا:<br>` : `✨ أبرز المنتجات المميزة في متجرنا:<br>`) +
+        list.map((p, i) => `${i+1}. <strong>${p.nameAr}</strong> — ${formatPrice(p.discountPrice || p.price, CURRENT_LANG)}`).join("<br>");
+      intent = "استفسار قبل الشراء"; topic = "العروض والمنتجات المميزة"; sentiment = "إيجابي";
+    }
+    else if (/منتجات|المنتجات|شو عندكم|ايش عندكم|كتالوج|الأقسام|اقسام|التصنيفات|تصنيفات|بضاعة/.test(ql)) {
+      const catTxt = cats.map(c => `• ${c.nameAr}`).join("<br>");
+      const topP = prods.slice(0, 4).map(p => `• <strong>${p.nameAr}</strong> (${formatPrice(p.discountPrice || p.price, CURRENT_LANG)})`).join("<br>");
+      reply = `عندنا تشكيلة رائعة في <strong>${ACTIVE_STORE.nameAr}</strong>!<br><strong>الأقسام:</strong><br>${catTxt || "متنوعة"}<br><strong>أشهر المنتجات حالياً:</strong><br>${topP || "سيتم إضافة منتجات قريباً"}<br>اكتبلي اسم أي منتج أو قسم وبعطيك كامل تفاصيله!`;
+      intent = "استفسار قبل الشراء"; topic = "تصفح الكتالوج والأقسام"; sentiment = "إيجابي";
+    }
+    else if (/دفع|كليك|cliq|فيزا|كاش|عند الاستلام|payment/.test(ql)) {
+      const pms = (ACTIVE_STORE.paymentMethods?.list || []).filter(m => m.enabled).map(m => `• ${m.nameAr}${m.requireProof ? " (يتطلب إرفاق إثبات دفع)" : ""}`).join("<br>");
+      reply = `طرق الدفع المتاحة في متجرنا:<br>${pms || "• الدفع عند الاستلام"}<br>بتقدر تختار الطريقة الأنسب إلك بسهولة عند إتمام الطلب!`;
+      intent = "استفسار قبل الشراء"; topic = "طرق الدفع"; sentiment = "إيجابي";
+    }
+    else if (/شحن|توصيل|محافظ|مدينة|delivery/.test(ql)) {
+      const feesTxt = Object.entries(ACTIVE_STORE.deliveryFees || {}).map(([c,f]) => `${c}: ${f} د.أ`).join(" | ");
+      reply = `التوصيل متاح لكل المحافظات! الأسعار الحالية: ${feesTxt}. وبتقدر تطلب مباشرة من أي منتج بزر WhatsApp السريع.`;
+      intent = "استفسار قبل الشراء"; topic = "أسعار ومناطق التوصيل"; sentiment = "إيجابي";
+    }
+    else if (/عنوان|موقع|ساعات|دوام|تواصل|رقم|هاتف|وين انتو/.test(ql)) {
+      reply = `📍 <strong>عنواننا:</strong> ${ACTIVE_STORE.address || "متجر إلكتروني متكامل"}<br>⏰ <strong>ساعات العمل:</strong> ${ACTIVE_STORE.hours || "يومياً"}<br>📞 <strong>للتواصل المباشر:</strong> ${ACTIVE_STORE.phone || wa}`;
+      intent = "استفسار قبل الشراء"; topic = "معلومات التواصل والموقع"; sentiment = "إيجابي";
+    }
+    else {
+      const matched = smartSearchStoreProducts(q);
+      if (matched.length) {
+        const prod = matched[0];
         prodMatchName = prod.nameAr;
-        intent = "استفسار قبل الشراء";
-        topic = "تفاصيل المنتجات";
+        intent = "استفسار قبل الشراء"; topic = "تفاصيل المنتجات"; sentiment = "إيجابي";
         const pr = prod.discountPrice || prod.price;
         const details = prod.descAr || prod.descEn || "";
+        const moreList = matched.slice(1, 3).map(x => `• ${x.nameAr} (${formatPrice(x.discountPrice || x.price, CURRENT_LANG)})`).join("<br>");
         if (details) {
-          reply = `اختيار ممتاز! منتج **${prod.nameAr}** متوفر بسعر **${formatPrice(pr, CURRENT_LANG)}** (المخزون: ${prod.stock} قطعة).<br>• **التفاصيل:** ${details}<br>إذا بتحب تفاصيل إضافية أكثر من الإنترنت احكيلي (نعم)، مع العلم إنه المعلومات الخارجية ممكن ما تكون بدقة تفاصيل متجرنا.`;
+          reply = `اختيار ممتاز! منتج <strong>${prod.nameAr}</strong> متوفر بسعر <strong>${formatPrice(pr, CURRENT_LANG)}</strong> (المخزون: ${prod.stock} قطعة).<br>• <strong>التفاصيل:</strong> ${details}${moreList ? `<br><strong>خيارات مشابهة:</strong><br>${moreList}` : ""}<br>إذا بتحب تفاصيل إضافية عامة من الإنترنت احكيلي (نعم)، مع العلم إنها ممكن ما تكون بدقة تفاصيل متجرنا.`;
           LAST_AI_PENDING_EXT_QUERY = prod.nameAr;
         } else {
           gapDetected = true;
-          reply = `منتج **${prod.nameAr}** متوفر عندنا بسعر **${formatPrice(pr, CURRENT_LANG)}** (المخزون: ${prod.stock} قطعة)، ولكن حالياً ما في وصف تفصيلي مسجل إله بصفحة المتجر.<br>بتحب أجمعلك عنه معلومات إضافية من الإنترنت؟ مع التنبيه إنها ممكن ما تكون بدقة معلومات متجرنا المعتمدة.`;
+          reply = `منتج <strong>${prod.nameAr}</strong> متوفر عندنا بسعر <strong>${formatPrice(pr, CURRENT_LANG)}</strong> (المخزون: ${prod.stock} قطعة)، ولكن حالياً ما في وصف تفصيلي مسجل إله بصفحة المتجر.<br>بتحب أجمعلك عنه معلومات إضافية من الإنترنت؟ مع التنبيه إنها ممكن ما تكون بدقة معلومات متجرنا المعتمدة.`;
           LAST_AI_PENDING_EXT_QUERY = prod.nameAr;
         }
-        sentiment = "إيجابي";
-      } else if (/شحن|توصيل|سعر التوصيل|delivery/.test(ql)) {
-        const feesTxt = Object.entries(ACTIVE_STORE.deliveryFees || {}).map(([c,f]) => `${c}: ${f} د.أ`).join(" | ");
-        reply = `التوصيل متاح لكل المحافظات! الأسعار الحالية: ${feesTxt}. وبتقدر تطلب مباشرة من أي منتج بزر WhatsApp السريع.`;
-        intent = "استفسار قبل الشراء";
-        topic = "أسعار ومناطق التوصيل";
-        sentiment = "إيجابي";
       } else {
         gapDetected = true;
-        reply = `أهلاً بك يا غالي! ما لقيت منتج مطابق تماماً لـ "${q}" في الكتالوج الحالي، بس بتقدر تتصفح الأقسام أو تتواصل معنا عبر زر الواتساب بالأسفل لنوفرلك إياه مخصوص!`;
-        intent = "استفسار قبل الشراء";
-        topic = "منتجات غير متوفرة / فجوات";
+        const sugg = prods.slice(0, 3).map(p => `• <strong>${p.nameAr}</strong> (${formatPrice(p.discountPrice || p.price, CURRENT_LANG)})`).join("<br>");
+        reply = `فهمت عليك، بس ما لقيت بالكتالوج الحالي منتج يطابق "<strong>${q}</strong>" بشكل مباشر.<br>${sugg ? `ممكن تهمك هاي المنتجات المتوفرة عندنا حالياً:<br>${sugg}<br>` : ""}أو احكيلي أكثر شو بتدور عليه (الاسم أو النوع أو الميزانية) وبساعدك فوراً، وكمان تقدر تتواصل معنا بالواتساب لنوفرلك طلبك مخصوص!`;
+        intent = "استفسار قبل الشراء"; topic = "منتجات غير متوفرة / فجوات";
       }
     }
   }
+
+  AI_CHAT_HISTORY.push({ role: "user", text: q }, { role: "model", text: reply.replace(/<[^>]+>/g, " ") });
+  if (AI_CHAT_HISTORY.length > 12) AI_CHAT_HISTORY = AI_CHAT_HISTORY.slice(-12);
 
   msgs.innerHTML += `<div style="background:#1e293b;padding:8px 12px;border-radius:12px;">${reply}</div>`;
   msgs.scrollTop = msgs.scrollHeight;
@@ -1088,7 +1182,7 @@ function toggleGmRobot() {
   }
 }
 
-function sendGmRobotMessage() {
+async function sendGmRobotMessage() {
   const inp = document.getElementById("gm-robot-input");
   const q = inp.value.trim();
   if (!q) return;
@@ -1096,22 +1190,50 @@ function sendGmRobotMessage() {
   const msgs = document.getElementById("gm-robot-messages");
   msgs.innerHTML += `<div style="background:#d97706;padding:8px 12px;border-radius:12px;align-self:flex-end;">${q}</div>`;
 
+  const ql = q.toLowerCase();
+  const pendOrd = (ACTIVE_STORE.orders || []).filter(o => o.status === "pending").length;
+  const pendWa = (ACTIVE_STORE.whatsappOrders || []).filter(o => o.status === "pending").length;
+  const lowStk = (ACTIVE_STORE.products || []).filter(p => Number(p.stock || 0) <= 3).length;
+  const pendRev = (ACTIVE_STORE.products || []).reduce((s, p) => s + (p.reviews || []).filter(r => !r.approved).length, 0);
+
   let reply = "";
-  if (/منتج|اضيف منتج|تعديل منتج/.test(q)) {
-    reply = `بكل سرور! لإضافة أو تعديل منتج اتبع معي الخطوات:<br>1. افتح **لوحة التحكم** واضغط على أول زر **📦 إضافة وتعديل المنتجات**.<br>2. عبّئ الاسم، السعر، الكمية، والتفاصيل، وارفع الصورة.<br>3. اضغط **💾 حفظ المنتج**.<br>جرّبها الآن وأخبرني إذا تم النشر بنجاح أو ظهرت لك أي رسالة!`;
-  } else if (/صلاحيات|موظف|مستخدم/.test(q)) {
-    reply = `لإدارة صلاحيات الموظفين:<br>1. ادخل زر **🛡️ المستخدمون والصلاحيات**.<br>2. أنشئ الموظف وحدد الأزرار المسموح له بها فقط.<br>3. الموظف يرى فقط الأزرار المفعّلة له عند دخوله. هل تحتاج مساعدة في صلاحية معينة؟`;
-  } else if (/تقييم|التقييمات/.test(q)) {
-    reply = `من زر **⭐ التقييمات** تقدر تشوف 3 أقسام: المعلقة (للقبول/الرفض/المعاينة)، السلبية (للتواصل مع العميل بالواتساب)، وكل التقييمات (للتعديل والحذف).`;
-  } else if (/واتس|whatsapp/i.test(q)) {
-    reply = `عندك زرين للواتساب:<br>• **طلب عن طريق WhatsApp**: لإضافة أرقام الاستقبال.<br>• **WhatsApp Order**: لتأكيد الطلبات الواردة، ثم تأكيد الاستلام لترحيلها للمبيعات والجرد والطباعة!`;
-  } else if (/قاعدة|نسخة|ssdb|تصدير/.test(q)) {
-    reply = `لتصدير نسخة احتياطية مشفرة:<br>1. افتح زر **💾 قاعدة البيانات (.ssdb)**.<br>2. اكتب كلمة سر التصدير واضغط **📤 تصدير (.ssdb)**.<br>احتفظ بالملف وكلمة السر بأمان!`;
-  } else if (/فاتور|طباع/.test(q)) {
-    reply = `من زر **🖨️ الفواتير والنماذج** ابحث برقم الفاتورة أو التاريخ أو اسم العميل، واختر طباعة **A4** أو **حرارية 80mm** أو حفظ **PDF**!`;
-  } else {
-    reply = `أهلاً بك! أنا معك في كل خطوة بلوحة التحكم (المنتجات، الطلبات، WhatsApp Order، التقييمات، التقارير، الفواتير، التوصيل، طرق الدفع، وقاعدة البيانات). احكيلي اسم الزر أو المشكلة وبشرحلك إياها فوراً!`;
+  const gmSysPrompt = `أنت روبوت المساعد الإداري الذكي 3D لمتجر "${ACTIVE_STORE.nameAr}". تساعد المدير العام (${CURRENT_USER?.name}) والموظفين بلطف واحترافية خطوة بخطوة في جميع أزرار لوحة التحكم الـ 24: إضافة وتعديل المنتجات، طلبات الموظفين، الطلبات المعلقة، الطلبات المرفوضة، تأكيد استلام الطلب، كل الطلبات، معلومات العملاء، التصنيفات والدول، المستخدمون والصلاحيات، الشريط الإخباري، معلومات المتجر، التقارير ونهاية اليوم، المشتريات والمخزون، قاعدة البيانات (.ssdb)، شراء خطة، تحديث النظام (.ssupd)، طرق الدفع، التوصيل والمدن، الفواتير والنماذج، المساعد الذكي، التقييمات، طلب عن طريق WhatsApp، WhatsApp Order، إعلاناتي وأرباحها. الوضع الحالي للمتجر: طلبات معلقة=${pendOrd}، طلبات واتساب معلقة=${pendWa}، منتجات مخزونها منخفض=${lowStk}، تقييمات بانتظار الموافقة=${pendRev}.`;
+  const gemReply = await callStoreGeminiAI(gmSysPrompt, GM_ROBOT_HISTORY, q);
+  if (gemReply) reply = gemReply;
+
+  if (!reply) {
+    if (/^(مرحب|اهلا|أهلا|هلا|السلام|صباح|مساء|كيفك|يعطيك)/.test(ql)) {
+      reply = `أهلاً بك يا ${CURRENT_USER?.name || "مديرنا"}! 🤖 أنا جاهز لمساعدتك فوراً.<br>📊 <strong>ملخص متجرك الآن:</strong><br>• طلبات متجر معلقة: <strong>${pendOrd}</strong><br>• طلبات واتساب معلقة: <strong>${pendWa}</strong><br>• منتجات مخزونها منخفض (≤3): <strong>${lowStk}</strong><br>• تقييمات بانتظار الموافقة: <strong>${pendRev}</strong><br>اسألني عن أي زر أو خطوة باللوحة!`;
+    } else if (/وضع|ملخص|احصائ|إحصائ|اليوم|شغل/.test(ql)) {
+      const deliv = (ACTIVE_STORE.orders || []).filter(o => o.status === "delivered");
+      const totSales = deliv.reduce((s, o) => s + Number(o.subtotal || 0), 0);
+      reply = `📈 <strong>تقرير سريع لحالة المتجر الآن:</strong><br>• الطلبات المسلمة: <strong>${deliv.length}</strong> (إجمالي ${totSales.toFixed(2)} د.أ)<br>• طلبات بانتظار التأكيد: <strong>${pendOrd + pendWa}</strong><br>• منتجات بحاجة لإعادة تزويد: <strong>${lowStk}</strong><br>هل تحب أفتحلك تبويب الطلبات المعلقة أو التقارير؟`;
+    } else if (/منتج|اضيف|إضافة منتج|تعديل منتج|سعر|خصم/.test(ql)) {
+      reply = `لإضافة أو تعديل منتج اتبع الخطوات:<br>1. افتح <strong>لوحة التحكم</strong> واضغط <strong>📦 إضافة وتعديل المنتجات</strong>.<br>2. عبّئ الاسم، السعر، الكمية، والوصف، وارفع الصورة.<br>3. اضغط <strong>💾 حفظ المنتج</strong>.<br>هل واجهتك مشكلة معينة أثناء إضافة منتج؟`;
+    } else if (/صلاحيات|موظف|مستخدم|اضافة موظف|دخول/.test(ql)) {
+      reply = `لإدارة الموظفين والصلاحيات:<br>1. ادخل زر <strong>🛡️ المستخدمون والصلاحيات</strong>.<br>2. أضف الموظف وحدد الأزرار المسموح له بها فقط.<br>3. كل موظف يرى فقط الأزرار المفعّلة له. هل تريد شرح صلاحية محددة؟`;
+    } else if (/طلب|معلق|قبول|رفض|توصيل|استلام/.test(ql)) {
+      reply = `لإدارة الطلبات:<br>• <strong>⏳ الطلبات المعلقة (${pendOrd}):</strong> للمراجعة وتأكيد الدفع والقبول أو الرفض.<br>• <strong>🚚 تأكيد استلام الطلب:</strong> لتأكيد تسليم الطلب وترحيله للمبيعات والتقارير.<br>• <strong>💬 WhatsApp Order (${pendWa}):</strong> لتأكيد طلبات الواتساب أو إلغائها.`;
+    } else if (/تقييم|التقييمات|نجوم|تعليق/.test(ql)) {
+      reply = `من زر <strong>⭐ التقييمات</strong> تجد 3 أقسام:<br>1. التقييمات المعلقة (${pendRev}) للموافقة أو الرفض.<br>2. التقييمات السلبية للتواصل السريع مع العميل عبر واتساب.<br>3. كل التقييمات للتعديل أو الحذف.`;
+    } else if (/واتس|whatsapp/i.test(ql)) {
+      reply = `عندك زرين للواتساب:<br>• <strong>طلب عن طريق WhatsApp:</strong> لإضافة وإدارة أرقام الاستقبال.<br>• <strong>WhatsApp Order:</strong> لتأكيد الطلبات الواردة (${pendWa} معلق حالياً) ثم تأكيد الاستلام لترحيلها للمبيعات والجرد والطباعة.`;
+    } else if (/قاعدة|نسخة|ssdb|تصدير|استيراد|حفظ/.test(ql)) {
+      reply = `لحفظ أو استرجاع نسخة احتياطية مشفرة:<br>1. افتح زر <strong>💾 قاعدة البيانات (.ssdb)</strong>.<br>2. اكتب كلمة سر التصدير واضغط <strong>📤 تصدير (.ssdb)</strong>.<br>3. للاسترجاع اختر الملف وأدخل نفس كلمة السر.`;
+    } else if (/فاتور|طباع|تقرير|تقارير|pdf|حراري/i.test(ql)) {
+      reply = `• للفواتير: زر <strong>🖨️ الفواتير والنماذج</strong> يدعم A4 وحراري 80mm وحفظ PDF ورفع قالب Excel.<br>• للتقارير: زر <strong>📊 التقارير ونهاية اليوم</strong> يطبع التقارير اليومية والأسبوعية والشهرية والسنوية بنفس إطار وشعار الفاتورة!`;
+    } else if (/دفع|كليك|فيزا|توصيل|مدن|شحن/.test(ql)) {
+      reply = `• لتعديل طرق الدفع (مثل كليك أو الدفع عند الاستلام): زر <strong>💳 طرق الدفع</strong>.<br>• لتعديل أسعار التوصيل حسب المدينة: زر <strong>🗺️ التوصيل والمدن</strong>.`;
+    } else if (/اعلان|إعلان|شريط|شعار|معلومات المتجر|تحديث/.test(ql)) {
+      reply = `• لتغيير الشعار أو الهاتف أو العنوان: زر <strong>🏪 معلومات المتجر</strong>.<br>• لتعديل الشريط الإخباري: زر <strong>📰 الشريط الإخباري</strong>.<br>• لإدارة الإعلانات: زر <strong>📢 إعلاناتي وأرباحها</strong>.<br>• لتطبيق تحديث (.ssupd): زر <strong>🔄 تحديث النظام (.ssupd)</strong>.`;
+    } else {
+      reply = `أهلاً ${CURRENT_USER?.name || ""}! حالياً لديك <strong>${pendOrd + pendWa}</strong> طلبات معلقة و<strong>${lowStk}</strong> منتجات مخزونها منخفض.<br>احكيلي اسم المهمة أو الزر اللي بدك تسويه (مثلاً: إضافة منتج، صلاحيات الموظفين، تقارير، فواتير، واتساب، قاعدة بيانات، توصيل) وبعطيك الخطوات بالضبط!`;
+    }
   }
+
+  GM_ROBOT_HISTORY.push({ role: "user", text: q }, { role: "model", text: reply.replace(/<[^>]+>/g, " ") });
+  if (GM_ROBOT_HISTORY.length > 12) GM_ROBOT_HISTORY = GM_ROBOT_HISTORY.slice(-12);
+
   msgs.innerHTML += `<div style="background:#1e293b;padding:8px 12px;border-radius:12px;">${reply}</div>`;
   msgs.scrollTop = msgs.scrollHeight;
   speakArabicText(reply);
@@ -1546,22 +1668,26 @@ function openNotificationsModal() {
     `;
   }).join("");
 
-  openModal(`
-    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
-      <h2 style="margin:0;color:var(--gold);">🔔 مركز الإشعارات والتنبيهات (${totalCount})</h2>
-      ${unreadHints.length ? `<button class="btn3d btn-blue" style="padding:6px 12px;font-size:12px;" onclick="markAllStoreHintsRead()">✅ تحديد التلميحات كمقروءة</button>` : ""}
-    </div>
-    <p style="font-size:12px;color:#94a3b8;margin-top:6px;">اضغط على أي طلب معلق للانتقال مباشرة إلى موقعه في لوحة التحكم واتخاذ الإجراء المناسب.</p>
-    <div style="max-height:420px;overflow-y:auto;margin-top:10px;">
-      ${(ordersHtml || waHtml) ? `<h4 style="margin:8px 0;color:#fbbf24;">📦 طلبات بانتظار التأكيد أو الإلغاء (${pendingOrders.length + pendingWaOrders.length})</h4>${ordersHtml}${waHtml}` : ""}
-      ${hintsHtml ? `<h4 style="margin:12px 0 8px;color:#38bdf8;">💡 تلميحات وإشعارات الإدارة (${allHints.length})</h4>${hintsHtml}` : ""}
-      ${(!ordersHtml && !waHtml && !hintsHtml) ? `<div style="text-align:center;padding:24px;color:#94a3b8;">لا توجد إشعارات أو طلبات معلقة حالياً 🎉</div>` : ""}
-    </div>
-  `);
+  document.getElementById("app-modal-root").innerHTML = `
+    <div class="modal-overlay"><div class="modal-box" style="max-width:560px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+        <h2 style="margin:0;color:var(--gold);font-size:18px;">🔔 مركز الإشعارات والتنبيهات (${totalCount})</h2>
+        <div style="display:flex;gap:6px;">
+          ${unreadHints.length ? `<button class="btn3d btn-blue" style="padding:6px 12px;font-size:12px;" onclick="markAllStoreHintsRead()">✅ تحديد التلميحات كمقروءة</button>` : ""}
+          <button class="btn3d btn-red" style="padding:6px 12px;font-size:12px;" onclick="closeAppModal()">✖ إغلاق</button>
+        </div>
+      </div>
+      <p style="font-size:12px;color:#94a3b8;margin-top:6px;">اضغط على أي طلب معلق للانتقال مباشرة إلى موقعه في لوحة التحكم واتخاذ الإجراء المناسب.</p>
+      <div style="max-height:420px;overflow-y:auto;margin-top:10px;">
+        ${(ordersHtml || waHtml) ? `<h4 style="margin:8px 0;color:#fbbf24;">📦 طلبات بانتظار التأكيد أو الإلغاء (${pendingOrders.length + pendingWaOrders.length})</h4>${ordersHtml}${waHtml}` : ""}
+        ${hintsHtml ? `<h4 style="margin:12px 0 8px;color:#38bdf8;">💡 تلميحات وإشعارات الإدارة (${allHints.length})</h4>${hintsHtml}` : ""}
+        ${(!ordersHtml && !waHtml && !hintsHtml) ? `<div style="text-align:center;padding:24px;color:#94a3b8;">لا توجد إشعارات أو طلبات معلقة حالياً 🎉</div>` : ""}
+      </div>
+    </div></div>`;
 }
 
 function jumpToNotificationOrder(tabId, orderId) {
-  closeModal();
+  closeAppModal();
   if (typeof toggleDashboardView === "function") {
     ACTIVE_DASH_TAB = tabId;
     toggleDashboardView(true);

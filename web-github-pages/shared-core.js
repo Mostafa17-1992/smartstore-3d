@@ -653,6 +653,41 @@ function buildInvoiceHTML(store, order, paperSize = "A4") {
   </body></html>`;
 }
 
+
+function buildReportHTML(store, title, summaryRowsHtml, tableHtml, paperSize = "A4") {
+  const tpl = INVOICE_TEMPLATES[(store.invoiceTemplateId || 1) - 1] || INVOICE_TEMPLATES[0];
+  const isThermal = paperSize === "80mm";
+  const widthCss = isThermal ? "80mm" : "210mm";
+  return `<!DOCTYPE html><html dir="rtl" lang="ar"><head><meta charset="UTF-8"><title>${title}</title>
+  <style>
+    @page { size: ${isThermal ? "80mm auto" : "A4"}; margin: ${isThermal ? "4mm" : "12mm"}; }
+    body { font-family: 'Cairo', Arial, sans-serif; width: ${widthCss}; margin: 0 auto; color: #0f172a; font-size: ${isThermal ? "11px" : "13px"}; }
+    .inv-frame { border: 2px solid ${tpl.accent}; border-radius: 10px; padding: ${isThermal ? "8px" : "16px"}; background: #fff; }
+    .hdr { border-bottom: 3px solid ${tpl.accent}; padding-bottom: 10px; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+    th { background: ${tpl.accent}; color: #fff; padding: 7px; text-align: right; }
+    td { padding: 6px; border-bottom: 1px solid #e2e8f0; }
+    .tot { margin-top: 12px; border-top: 2px solid #cbd5e1; padding-top: 8px; }
+  </style></head><body>
+    <div class="inv-frame">
+      <div class="hdr">
+        <div>
+          ${store.logo ? `<img src="${store.logo}" style="max-height:55px;margin-bottom:4px;border-radius:8px;"><br>` : ""}
+          <strong style="font-size:16px;color:${tpl.accent};">${store.nameAr}</strong><br>
+          <small>Store ID: ${store.storeId} | ${store.phone || ""}</small>
+        </div>
+        <div style="text-align:left;">
+          <strong style="color:${tpl.accent};">${title}</strong><br>
+          <small>${new Date().toLocaleString("ar-JO")}</small>
+        </div>
+      </div>
+      <div class="tot">${summaryRowsHtml}</div>
+      ${tableHtml || ""}
+      <p style="margin-top:14px;font-size:11px;color:#475569;border-top:1px dashed #cbd5e1;padding-top:6px;">${store.invoiceNotes || ""}<br>حقوق الطباعة والنشر محفوظة للمهندس مصطفى الفحماوي | 962787774183</p>
+    </div>
+  </body></html>`;
+}
+
 function printHTMLWindow(htmlContent) {
   const win = window.open("", "_blank", "width=850,height=700");
   if (!win) return;
