@@ -625,31 +625,32 @@ function startDatabaseCrack() {
   }, 250);
 }
 
-async function generateAppIconBase64(logoDataUrl, labelText) {
+async function generateAppIconBase64(logoDataUrl, labelText, size = 512, opaqueBg = false) {
   if (logoDataUrl && logoDataUrl.startsWith("data:image")) {
     try {
       const img = new Image();
       await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = logoDataUrl; });
       const c = document.createElement("canvas");
-      c.width = 512; c.height = 512;
+      c.width = size; c.height = size;
       const ctx = c.getContext("2d");
-      ctx.drawImage(img, 0, 0, 512, 512);
+      if (opaqueBg) { ctx.fillStyle = "#0f172a"; ctx.fillRect(0, 0, size, size); }
+      ctx.drawImage(img, 0, 0, size, size);
       return c.toDataURL("image/png").split(",")[1];
     } catch (e) {}
   }
   const c = document.createElement("canvas");
-  c.width = 512; c.height = 512;
+  c.width = size; c.height = size;
   const ctx = c.getContext("2d");
-  const grad = ctx.createLinearGradient(0, 0, 512, 512);
+  const grad = ctx.createLinearGradient(0, 0, size, size);
   grad.addColorStop(0, "#0284c7");
   grad.addColorStop(1, "#6d28d9");
   ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 512, 512);
+  ctx.fillRect(0, 0, size, size);
   ctx.fillStyle = "#ffffff";
-  ctx.font = "bold 90px sans-serif";
+  ctx.font = `bold ${Math.round(size * 0.18)}px sans-serif`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText((labelText || "S3D").slice(0, 4), 256, 256);
+  ctx.fillText((labelText || "S3D").slice(0, 4), size / 2, size / 2);
   return c.toDataURL("image/png").split(",")[1];
 }
 
@@ -666,12 +667,25 @@ async function buildStorePlatformZip(storeId, platform) {
   const baseUrl = window.location.href.replace(/licensing\.html.*$/i, "index.html");
   const zip = new JSZip();
   const pkgName = "com.smartstore.store_" + storeId.toLowerCase().replace(/[^a-z0-9]/g, "");
-  const safeXmlName = (st.nameAr || st.nameEn || storeId).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-  const iconPngBase64 = await generateAppIconBase64(st.logo, st.nameEn || storeId);
+  const escXml = (v) => String(v || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  const escStr = (v) => String(v || "").replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+  const rawArName = st.nameAr || st.nameEn || storeId;
+  const rawEnName = st.nameEn || st.nameAr || storeId;
+  const safeXmlName = escXml(rawArName);
+  const safeXmlAr = escXml(rawArName);
+  const safeXmlEn = escXml(rawEnName);
+  const iconPngBase64 = await generateAppIconBase64(st.logo, rawEnName, 512, false);
+  const iconIos1024Base64 = await generateAppIconBase64(st.logo, rawEnName, 1024, true);
 
   if (platform === 'android') {
-  // 1. Android Project
-  zip.file("android-app/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png", iconPngBase64, { base64: true });
+  // 1. Android Project (Store Logo Icon + Bilingual Device-Language Name)
+  for (const [mFolder, mPx] of [["mipmap-mdpi", 48], ["mipmap-hdpi", 72], ["mipmap-xhdpi", 96], ["mipmap-xxhdpi", 144], ["mipmap-xxxhdpi", 192]]) {
+    const mB64 = await generateAppIconBase64(st.logo, rawEnName, mPx, false);
+    zip.file(`android-app/app/src/main/res/${mFolder}/ic_launcher.png`, mB64, { base64: true });
+    zip.file(`android-app/app/src/main/res/${mFolder}/ic_launcher_round.png`, mB64, { base64: true });
+  }
+  zip.file("android-app/app/src/main/res/values/strings.xml", `<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <string name="app_name">${safeXmlEn}</string>\n</resources>\n`);
+  zip.file("android-app/app/src/main/res/values-ar/strings.xml", `<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <string name="app_name">${safeXmlAr}</string>\n</resources>\n`);
   zip.file("android-app/app/src/main/java/" + pkgName.replace(/\./g, "/") + "/MainActivity.kt", `package ${pkgName}
 
 import android.content.Intent
@@ -778,11 +792,12 @@ class MainActivity : AppCompatActivity() {
     <application
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"
-        android:label="${safeXmlName}"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:label="@string/app_name"
         android:supportsRtl="true"
         android:theme="@style/Theme.AppCompat.DayNight.NoActionBar"
         android:usesCleartextTraffic="true">
-        <activity android:name=".MainActivity" android:exported="true">
+        <activity android:name=".MainActivity" android:label="@string/app_name" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -853,7 +868,9 @@ jobs:
 
   if (platform === 'ios') {
   // 2. iOS SwiftUI Project
-  zip.file("ios-app/Assets.xcassets/AppIcon.appiconset/icon-1024.png", iconPngBase64, { base64: true });
+  zip.file("ios-app/Assets.xcassets/AppIcon.appiconset/icon-1024.png", iconIos1024Base64, { base64: true });
+  zip.file("ios-app/en.lproj/InfoPlist.strings", `"CFBundleDisplayName" = "${escStr(rawEnName)}";\n"CFBundleName" = "${escStr(rawEnName)}";\n`);
+  zip.file("ios-app/ar.lproj/InfoPlist.strings", `"CFBundleDisplayName" = "${escStr(rawArName)}";\n"CFBundleName" = "${escStr(rawArName)}";\n`);
   zip.file("ios-app/SmartStoreApp.swift", `import SwiftUI
 
 @main
@@ -922,7 +939,12 @@ struct StoreWebView: UIViewRepresentable {
 <plist version="1.0">
 <dict>
   <key>CFBundleDisplayName</key>
-  <string>${safeXmlName}</string>
+  <string>${safeXmlEn}</string>
+  <key>CFBundleLocalizations</key>
+  <array>
+    <string>en</string>
+    <string>ar</string>
+  </array>
   <key>CFBundleExecutable</key>
   <string>$(EXECUTABLE_NAME)</string>
   <key>CFBundleIdentifier</key>
@@ -958,6 +980,8 @@ targets:
       - path: SmartStoreApp.swift
       - path: ContentView.swift
       - path: Assets.xcassets
+      - path: en.lproj
+      - path: ar.lproj
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: ${pkgName}
@@ -1026,21 +1050,26 @@ jobs:
   }, null, 2));
 
   zip.file("windows-app/main.js", `const { app, BrowserWindow, shell } = require("electron");
+const path = require("path");
 
 const STORE_URL = "${baseUrl}?store=${storeId}";
 
 function createWindow() {
+  const isAr = (app.getLocale() || "").toLowerCase().startsWith("ar");
+  const appTitle = isAr ? "${escStr(rawArName)}" : "${escStr(rawEnName)}";
   const win = new BrowserWindow({
     width: 1280,
     height: 820,
-    title: "${safeXmlName}",
+    title: appTitle,
+    icon: path.join(__dirname, "build", "icon.png"),
     autoHideMenuBar: true,
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true
     }
   });
-  win.loadURL(STORE_URL);
+  win.on("page-title-updated", (e) => { e.preventDefault(); win.setTitle(appTitle); });
+  win.loadURL(STORE_URL + "&_t=" + Date.now());
   win.webContents.setWindowOpenHandler(({ url }) => {
     shell.openExternal(url);
     return { action: "deny" };
