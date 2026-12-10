@@ -906,11 +906,11 @@ function smartSearchStoreProducts(query) {
 }
 
 async function sendAiMessage() {
-  const inp = document.getElementById("ai-input");
+  const inp = document.getElementById("ai-chat-input");
   const q = inp.value.trim();
   if (!q) return;
   inp.value = "";
-  const msgs = document.getElementById("ai-messages");
+  const msgs = document.getElementById("ai-chat-messages");
   msgs.innerHTML += `<div style="background:#0284c7;padding:8px 12px;border-radius:12px;align-self:flex-end;">${q}</div>`;
 
   const ql = q.toLowerCase();
@@ -1597,10 +1597,11 @@ function getStoreNotificationsSummary() {
   if (!ACTIVE_STORE || !CURRENT_USER || CURRENT_USER.role === "customer") {
     return { pendingOrders: [], pendingWaOrders: [], unreadHints: [], allHints: [], totalCount: 0 };
   }
-  const pendingOrders = (ACTIVE_STORE.orders || []).filter(o => o.status === "pending");
-  const pendingWaOrders = (ACTIVE_STORE.whatsappOrders || []).filter(o => o.status === "pending");
-  const allHints = (ACTIVE_STORE.storeNotifications || []).slice().sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
   const uid = CURRENT_USER.id;
+  const dismissed = new Set(ACTIVE_STORE.dismissedOrderNotifs || []);
+  const pendingOrders = (ACTIVE_STORE.orders || []).filter(o => o.status === "pending" && !dismissed.has(`${o.id}_${uid}`));
+  const pendingWaOrders = (ACTIVE_STORE.whatsappOrders || []).filter(o => o.status === "pending" && !dismissed.has(`${o.id}_${uid}`));
+  const allHints = (ACTIVE_STORE.storeNotifications || []).slice().sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
   const unreadHints = allHints.filter(h => !(Array.isArray(h.readBy) && h.readBy.includes(uid)));
   const totalCount = pendingOrders.length + pendingWaOrders.length + unreadHints.length;
   return { pendingOrders, pendingWaOrders, unreadHints, allHints, totalCount };
@@ -1628,15 +1629,14 @@ function updateNotificationBellUI() {
 
 function openNotificationsModal() {
   if (!CURRENT_USER || CURRENT_USER.role === "customer") return;
-  const { pendingOrders, pendingWaOrders, unreadHints, allHints, totalCount } = getStoreNotificationsSummary();
-  const uid = CURRENT_USER.id;
+  const { pendingOrders, pendingWaOrders, unreadHints, totalCount } = getStoreNotificationsSummary();
 
   const ordersHtml = pendingOrders.map(o => `
     <div onclick="jumpToNotificationOrder('pending_orders', '${o.id}')" style="cursor:pointer;padding:10px 12px;border-radius:12px;background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.45);margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;gap:10px;">
       <div>
         <strong style="color:#fbbf24;">⏳ طلب متجر معلق: ${o.id}</strong>
         <div style="font-size:12px;color:#cbd5e1;">العميل: ${o.customerName} (${o.city || "-"}) — الإجمالي: ${(Number(o.subtotal||0)+Number(o.deliveryFee||0)).toFixed(2)} د.أ</div>
-        <small style="color:#94a3b8;">بانتظار التأكيد أو الإلغاء — اضغط للانتقال للطلب</small>
+        <small style="color:#94a3b8;">اضغط للانتقال للطلب وإخفاء التنبيه</small>
       </div>
       <span style="font-size:18px;">➡️</span>
     </div>
@@ -1647,23 +1647,23 @@ function openNotificationsModal() {
       <div>
         <strong style="color:#34d399;">💬 طلب واتساب معلق: ${o.id}</strong>
         <div style="font-size:12px;color:#cbd5e1;">العميل: ${o.customerName} (${o.city || "-"}) — الإجمالي: ${Number(o.total||0).toFixed(2)} د.أ</div>
-        <small style="color:#94a3b8;">بانتظار التأكيد أو الإلغاء — اضغط للانتقال للطلب</small>
+        <small style="color:#94a3b8;">اضغط للانتقال للطلب وإخفاء التنبيه</small>
       </div>
       <span style="font-size:18px;">➡️</span>
     </div>
   `).join("");
 
-  const hintsHtml = allHints.slice(0, 20).map(h => {
-    const isRead = Array.isArray(h.readBy) && h.readBy.includes(uid);
+  const hintsHtml = unreadHints.map(h => {
     const srcLabel = h.source === "updates" ? "🚀 بوابة التحديثات" : "🛡️ بوابة التراخيص";
+    const isUpd = h.type === "update_alert";
     return `
-      <div onclick="markStoreHintRead('${h.id}')" style="cursor:pointer;padding:10px 12px;border-radius:12px;background:${isRead ? "rgba(30,41,59,0.5)" : "rgba(56,189,248,0.15)"};border:1px solid ${isRead ? "#334155" : "#38bdf8"};margin-bottom:8px;">
+      <div onclick="markStoreHintRead('${h.id}')" style="cursor:pointer;padding:10px 12px;border-radius:12px;background:${isUpd ? "rgba(168,85,247,0.18)" : "rgba(56,189,248,0.15)"};border:1px solid ${isUpd ? "#c084fc" : "#38bdf8"};margin-bottom:8px;">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-          <strong style="color:${isRead ? "#94a3b8" : "#38bdf8"};">${isRead ? "📌" : "🆕"} ${h.title || "إشعار إداري"}</strong>
+          <strong style="color:${isUpd ? "#e879f9" : "#38bdf8"};">${isUpd ? "🚀" : "🆕"} ${h.title || "إشعار إداري"}</strong>
           <small style="color:#94a3b8;">${srcLabel} | ${new Date(h.createdAt).toLocaleString("ar-JO")}</small>
         </div>
         <div style="font-size:13px;margin-top:5px;color:#f8fafc;">${h.message}</div>
-        ${!isRead ? `<small style="color:#fbbf24;">اضغط لتحديد الإشعار كمقروء</small>` : ""}
+        <small style="color:#fbbf24;">اضغط للإغلاق وإخفاء الإشعار من الجرس</small>
       </div>
     `;
   }).join("");
@@ -1673,20 +1673,30 @@ function openNotificationsModal() {
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
         <h2 style="margin:0;color:var(--gold);font-size:18px;">🔔 مركز الإشعارات والتنبيهات (${totalCount})</h2>
         <div style="display:flex;gap:6px;">
-          ${unreadHints.length ? `<button class="btn3d btn-blue" style="padding:6px 12px;font-size:12px;" onclick="markAllStoreHintsRead()">✅ تحديد التلميحات كمقروءة</button>` : ""}
+          ${totalCount ? `<button class="btn3d btn-blue" style="padding:6px 12px;font-size:12px;" onclick="markAllStoreHintsRead()">✅ إخفاء الكل</button>` : ""}
           <button class="btn3d btn-red" style="padding:6px 12px;font-size:12px;" onclick="closeAppModal()">✖ إغلاق</button>
         </div>
       </div>
-      <p style="font-size:12px;color:#94a3b8;margin-top:6px;">اضغط على أي طلب معلق للانتقال مباشرة إلى موقعه في لوحة التحكم واتخاذ الإجراء المناسب.</p>
+      <p style="font-size:12px;color:#94a3b8;margin-top:6px;">عند الضغط على أي إشعار يختفي تلقائياً من الجرس وينقلك للطلب إذا كان إشعار طلب.</p>
       <div style="max-height:420px;overflow-y:auto;margin-top:10px;">
         ${(ordersHtml || waHtml) ? `<h4 style="margin:8px 0;color:#fbbf24;">📦 طلبات بانتظار التأكيد أو الإلغاء (${pendingOrders.length + pendingWaOrders.length})</h4>${ordersHtml}${waHtml}` : ""}
-        ${hintsHtml ? `<h4 style="margin:12px 0 8px;color:#38bdf8;">💡 تلميحات وإشعارات الإدارة (${allHints.length})</h4>${hintsHtml}` : ""}
-        ${(!ordersHtml && !waHtml && !hintsHtml) ? `<div style="text-align:center;padding:24px;color:#94a3b8;">لا توجد إشعارات أو طلبات معلقة حالياً 🎉</div>` : ""}
+        ${hintsHtml ? `<h4 style="margin:12px 0 8px;color:#38bdf8;">💡 تلميحات وتنبيهات الإدارة (${unreadHints.length})</h4>${hintsHtml}` : ""}
+        ${(!ordersHtml && !waHtml && !hintsHtml) ? `<div style="text-align:center;padding:24px;color:#94a3b8;">لا توجد إشعارات جديدة حالياً 🎉</div>` : ""}
       </div>
     </div></div>`;
 }
 
-function jumpToNotificationOrder(tabId, orderId) {
+async function jumpToNotificationOrder(tabId, orderId) {
+  if (CURRENT_USER && ACTIVE_STORE) {
+    if (!Array.isArray(ACTIVE_STORE.dismissedOrderNotifs)) ACTIVE_STORE.dismissedOrderNotifs = [];
+    const key = `${orderId}_${CURRENT_USER.id}`;
+    if (!ACTIVE_STORE.dismissedOrderNotifs.includes(key)) {
+      ACTIVE_STORE.dismissedOrderNotifs.push(key);
+      if (ACTIVE_STORE.dismissedOrderNotifs.length > 300) ACTIVE_STORE.dismissedOrderNotifs = ACTIVE_STORE.dismissedOrderNotifs.slice(-300);
+      await saveState(ACTIVE_STORE);
+    }
+  }
+  updateNotificationBellUI();
   closeAppModal();
   if (typeof toggleDashboardView === "function") {
     ACTIVE_DASH_TAB = tabId;
@@ -1718,16 +1728,22 @@ async function markStoreHintRead(notifId) {
 
 async function markAllStoreHintsRead() {
   if (!CURRENT_USER || !ACTIVE_STORE) return;
-  const list = ACTIVE_STORE.storeNotifications || [];
+  const uid = CURRENT_USER.id;
   let changed = false;
-  list.forEach(item => {
+  (ACTIVE_STORE.storeNotifications || []).forEach(item => {
     if (!Array.isArray(item.readBy)) item.readBy = [];
-    if (!item.readBy.includes(CURRENT_USER.id)) {
-      item.readBy.push(CURRENT_USER.id);
-      changed = true;
-    }
+    if (!item.readBy.includes(uid)) { item.readBy.push(uid); changed = true; }
+  });
+  if (!Array.isArray(ACTIVE_STORE.dismissedOrderNotifs)) ACTIVE_STORE.dismissedOrderNotifs = [];
+  (ACTIVE_STORE.orders || []).filter(o => o.status === "pending").forEach(o => {
+    const k = `${o.id}_${uid}`;
+    if (!ACTIVE_STORE.dismissedOrderNotifs.includes(k)) { ACTIVE_STORE.dismissedOrderNotifs.push(k); changed = true; }
+  });
+  (ACTIVE_STORE.whatsappOrders || []).filter(o => o.status === "pending").forEach(o => {
+    const k = `${o.id}_${uid}`;
+    if (!ACTIVE_STORE.dismissedOrderNotifs.includes(k)) { ACTIVE_STORE.dismissedOrderNotifs.push(k); changed = true; }
   });
   if (changed) await saveState(ACTIVE_STORE);
   updateNotificationBellUI();
-  openNotificationsModal();
+  closeAppModal();
 }

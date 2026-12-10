@@ -45,6 +45,48 @@ async function sendPortalNotification() {
   show3DAlert("تم الإرسال بنجاح!", `تم إرسال الإشعار إلى ${sentCount} متجر وسيرى المدير والموظفون جرس الإشعارات مضيئاً.`, "success");
 }
 
+
+function populateNotifSectionTargets() {
+  const reg = getRegistry();
+  const opts = `<option value="ALL">🌐 كل المتاجر (${Object.keys(reg.stores || {}).length})</option>` +
+    Object.values(reg.stores || {}).map(s => `<option value="${s.storeId}">${s.storeId} — ${s.nameAr}</option>`).join("");
+  const t1 = document.getElementById("sec-notif-target");
+  const t2 = document.getElementById("sec-upd-target");
+  if (t1) t1.innerHTML = opts;
+  if (t2) t2.innerHTML = opts;
+}
+
+async function sendSectionNotification(mode) {
+  const isUpd = mode === "update_alert";
+  const target = document.getElementById(isUpd ? "sec-upd-target" : "sec-notif-target").value;
+  const title = isUpd
+    ? `🚀 تحديث جديد متاح (الإصدار ${document.getElementById("sec-upd-ver").value.trim() || "الجديد"})`
+    : (document.getElementById("sec-notif-title").value.trim() || "تلميح من الإدارة");
+  const message = document.getElementById(isUpd ? "sec-upd-msg" : "sec-notif-msg").value.trim();
+  if (!message) return show3DAlert("تنبيه", "يرجى كتابة نص الرسالة أو تفاصيل التحديث أولاً.", "warning");
+  const reg = getRegistry();
+  const targets = target === "ALL" ? Object.keys(reg.stores || {}) : [target];
+  let sentCount = 0;
+  targets.forEach(sid => {
+    const st = reg.stores[sid];
+    if (!st) return;
+    if (!Array.isArray(st.storeNotifications)) st.storeNotifications = [];
+    st.storeNotifications.unshift({
+      id: "NTF-" + Date.now() + "-" + Math.random().toString(36).slice(2, 6),
+      title,
+      message,
+      type: isUpd ? "update_alert" : "custom_hint",
+      source: "licensing",
+      createdAt: new Date().toISOString(),
+      readBy: []
+    });
+    sentCount++;
+  });
+  await saveRegistry(reg);
+  document.getElementById(isUpd ? "sec-upd-msg" : "sec-notif-msg").value = "";
+  show3DAlert("تم الإرسال بنجاح!", `تم إطلاق ${isUpd ? "تنبيه التحديث الجديد" : "الإشعار"} إلى ${sentCount} متجر وسيظهر مضيئاً في جرس الإشعارات.`, "success");
+}
+
 </script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
@@ -134,6 +176,10 @@ async function sendPortalNotification() {
       <div class="nav-card" onclick="switchTab('security', this)">
         <span class="nav-icon">🧬</span>
         <strong>4. أمان قواعد البيانات</strong><br><small style="color:#94a3b8;">استيراد .ssdb وفك التشفير 3D</small>
+      </div>
+      <div class="nav-card" onclick="switchTab('notifications', this)">
+        <span class="nav-icon">🔔</span>
+        <strong>5. الإشعارات والتحديثات</strong><br><small style="color:#94a3b8;">إرسال رسالة أو تنبيه تحديث</small>
       </div>
     </div>
 
@@ -268,6 +314,35 @@ async function sendPortalNotification() {
       <div id="sub-preview-panel" class="hidden" style="margin-top:20px;padding:18px;background:#020617;border:2px solid var(--gold);border-radius:16px;"></div>
     </div>
 
+
+    <!-- Dedicated Notifications & New Update Alert Section -->
+    <div id="tab-notifications" class="glass3d hidden">
+      <h2 style="margin-top:0;color:#fbbf24;">🔔 مركز الإشعارات وتنبيهات التحديث للمتاجر</h2>
+      <div class="grid2">
+        <div style="padding:16px;background:rgba(15,23,42,0.85);border:1px solid rgba(56,189,248,0.35);border-radius:16px;">
+          <h3 style="margin-top:0;color:#38bdf8;">📨 إرسال إشعار / رسالة مخصصة</h3>
+          <label>المتجر المستهدف</label>
+          <select id="sec-notif-target"></select>
+          <label>عنوان الإشعار</label>
+          <input id="sec-notif-title" placeholder="مثال: تنبيه هام / نصيحة لتحسين المتجر" />
+          <label>نص الرسالة *</label>
+          <textarea id="sec-notif-msg" rows="4" placeholder="اكتب أي رسالة أو تلميح لإطلاقه مباشرة إلى جرس الإشعارات بالمتجر..."></textarea>
+          <button class="btn3d btn-gold" style="margin-top:12px;width:100%;justify-content:center;" onclick="sendSectionNotification('custom')">📤 إطلاق الإشعار للمتاجر</button>
+        </div>
+
+        <div style="padding:16px;background:rgba(15,23,42,0.85);border:1px solid rgba(192,132,252,0.45);border-radius:16px;">
+          <h3 style="margin-top:0;color:#c084fc;">🚀 تنبيه إصدار تحديث جديد</h3>
+          <label>المتجر المستهدف</label>
+          <select id="sec-upd-target"></select>
+          <label>رقم الإصدار الجديد (Version)</label>
+          <input id="sec-upd-ver" value="1.4.0" placeholder="1.4.0" />
+          <label>تفاصيل وملاحظات التحديث الجديد *</label>
+          <textarea id="sec-upd-msg" rows="4" placeholder="اكتب مميزات التحديث الجديد وإرشادات التثبيت لتصل كتنبيه مضيء لجرس المتاجر..."></textarea>
+          <button class="btn3d btn-purple" style="margin-top:12px;width:100%;justify-content:center;" onclick="sendSectionNotification('update_alert')">🚀 إطلاق تنبيه التحديث الجديد</button>
+        </div>
+      </div>
+    </div>
+
     <!-- TAB 4: Database Security (25-45s 3D Code Cracking) -->
     <div id="tab-security" class="glass3d hidden">
       <h2 style="margin-top:0;color:#34d399;">🧬 أمان قواعد البيانات وكشف الحماية (3D Decryptor)</h2>
@@ -358,7 +433,7 @@ function updatePortalCredentials() {
 function switchTab(tab, el) {
   document.querySelectorAll(".nav-card").forEach(c => c.classList.remove("active"));
   if (el) el.classList.add("active");
-  ["create", "stores", "subs", "security"].forEach(t => {
+  ["create", "stores", "subs", "security", "notifications"].forEach(t => {
     document.getElementById("tab-" + t).classList.toggle("hidden", t !== tab);
   });
   refreshAll();
@@ -369,6 +444,7 @@ function refreshAll() {
   document.getElementById("cs-id").value = "ST-" + reg.nextSeq;
   renderStoresTable(reg);
   renderSubRequests();
+  populateNotifSectionTargets();
 }
 
 async function createNewStore() {
