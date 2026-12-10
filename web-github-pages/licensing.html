@@ -49,8 +49,10 @@ async function sendPortalNotification() {
 }
 
 
-function refreshStoresForNotif() {
-  if (typeof initFirebase === "function") initFirebase();
+async function refreshStoresForNotif() {
+  try {
+    if (typeof initFirebase === "function") await Promise.resolve(initFirebase()).then(() => { try { populateNotifSectionTargets(); } catch (e) {} });
+  } catch (e) {}
   populateNotifSectionTargets();
   show3DAlert("تم التحديث", "تم تحديث قائمة المتاجر المتاحة للاختيار.", "success");
 }
@@ -333,7 +335,7 @@ async function sendSectionNotification(mode) {
         <div style="padding:16px;background:rgba(15,23,42,0.85);border:1px solid rgba(56,189,248,0.35);border-radius:16px;">
           <h3 style="margin-top:0;color:#38bdf8;">📨 إرسال إشعار / رسالة مخصصة</h3>
           <label>المتجر المستهدف</label>
-          <select id="sec-notif-target"></select>
+          <select id="sec-notif-target"><option value="ALL">🌐 كل المتاجر</option></select>
           <label>عنوان الإشعار</label>
           <input id="sec-notif-title" placeholder="مثال: تنبيه هام / نصيحة لتحسين المتجر" />
           <label>نص الرسالة *</label>
@@ -344,7 +346,7 @@ async function sendSectionNotification(mode) {
         <div style="padding:16px;background:rgba(15,23,42,0.85);border:1px solid rgba(192,132,252,0.45);border-radius:16px;">
           <h3 style="margin-top:0;color:#c084fc;">🚀 تنبيه إصدار تحديث جديد</h3>
           <label>المتجر المستهدف</label>
-          <select id="sec-upd-target"></select>
+          <select id="sec-upd-target"><option value="ALL">🌐 كل المتاجر</option></select>
           <label>رقم الإصدار الجديد (Version)</label>
           <input id="sec-upd-ver" value="1.4.0" placeholder="1.4.0" />
           <label>تفاصيل وملاحظات التحديث الجديد *</label>
@@ -451,11 +453,11 @@ function switchTab(tab, el) {
 }
 
 function refreshAll() {
+  populateNotifSectionTargets();
   const reg = getRegistry();
   document.getElementById("cs-id").value = "ST-" + reg.nextSeq;
-  renderStoresTable(reg);
-  renderSubRequests();
-  populateNotifSectionTargets();
+  try { renderStoresTable(reg); } catch (e) {}
+  try { renderSubRequests(); } catch (e) {}
 }
 
 async function createNewStore() {
