@@ -93,9 +93,11 @@ function renderDashboard() {
   }).join("");
 
   renderDashTabContent();
+  if (typeof translateDomForLang === "function") translateDomForLang(document.getElementById("dashboard-view"), CURRENT_LANG);
 }
 
 function renderDashTabContent() {
+  setTimeout(() => { const b = document.getElementById("dash-tab-content"); if (b && typeof translateDomForLang === "function" && CURRENT_LANG === "en") translateDomForLang(b, "en"); }, 10);
   const box = document.getElementById("dash-content-area");
   const isEmp = CURRENT_USER.role === "employee";
 

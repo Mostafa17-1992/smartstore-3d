@@ -67,17 +67,140 @@ function changeLang(lang) {
   }
 }
 
+const EN_PHRASE_MAP = [
+  ["مركز الإشعارات والتنبيهات", "Notifications & Alerts Center"],
+  ["إخفاء الكل", "Clear All"],
+  ["إغلاق", "Close"],
+  ["لا توجد إشعارات جديدة حالياً", "No new notifications right now"],
+  ["طلبات بانتظار التأكيد أو الإلغاء", "Orders Pending Confirmation or Cancellation"],
+  ["تلميحات وتنبيهات الإدارة", "Admin Hints & Alerts"],
+  ["طلب متجر معلق:", "Pending Store Order:"],
+  ["طلب واتساب معلق:", "Pending WhatsApp Order:"],
+  ["اضغط للانتقال للطلب وإخفاء التنبيه", "Click to jump to order & dismiss"],
+  ["اضغط للإغلاق وإخفاء الإشعار من الجرس", "Click to dismiss notification"],
+  ["عند الضغط على أي إشعار يختفي تلقائياً من الجرس وينقلك للطلب إذا كان إشعار طلب.", "Clicking any notification dismisses it from the bell and opens the order if applicable."],
+  ["السلة فارغة حالياً", "Your cart is currently empty"],
+  ["سلة المشتريات", "Shopping Cart"],
+  ["إتمام الطلب", "Complete Order"],
+  ["إتمام عملية الشراء", "Checkout"],
+  ["متابعة التسوق", "Continue Shopping"],
+  ["أضف للسلة", "Add to Cart"],
+  ["طلب سريع WhatsApp (بدون تسجيل)", "Quick WhatsApp Order (No Login)"],
+  ["طلب سريع WhatsApp", "Quick WhatsApp"],
+  ["عرض", "View"],
+  ["السعر:", "Price:"],
+  ["المخزون:", "Stock:"],
+  ["قطعة", "pcs"],
+  ["التصنيف:", "Category:"],
+  ["تفاصيل المنتج:", "Product Details:"],
+  ["التقييمات والتعليقات (للمشترين فقط)", "Reviews & Ratings (Buyers Only)"],
+  ["لا توجد تقييمات معتمدة بعد.", "No approved reviews yet."],
+  ["تسجيل عميل جديد", "New Customer Registration"],
+  ["الاسم الكامل", "Full Name"],
+  ["اسم المستخدم", "Username"],
+  ["كلمة المرور", "Password"],
+  ["البريد الإلكتروني", "Email"],
+  ["رقم الهاتف", "Phone Number"],
+  ["الدولة", "Country"],
+  ["المدينة", "City"],
+  ["الشارع / العنوان", "Street / Address"],
+  ["حفظ", "Save"],
+  ["إلغاء", "Cancel"],
+  ["قبول", "Approve"],
+  ["رفض", "Reject"],
+  ["تعديل", "Edit"],
+  ["حذف", "Delete"],
+  ["معاينة", "Preview"],
+  ["طباعة", "Print"],
+  ["تأكيد", "Confirm"],
+  ["الطلبات المعلقة", "Pending Orders"],
+  ["الطلبات المرفوضة", "Rejected Orders"],
+  ["كل الطلبات", "All Orders"],
+  ["تأكيد استلام الطلب", "Confirm Delivery"],
+  ["معلومات العملاء", "Customers Info"],
+  ["التصنيفات والدول", "Categories & Countries"],
+  ["المستخدمون والصلاحيات", "Users & Permissions"],
+  ["الشريط الإخباري", "News Ticker"],
+  ["معلومات المتجر", "Store Info"],
+  ["التقارير ونهاية اليوم", "Reports & End of Day"],
+  ["المشتريات والمخزون", "Purchases & Inventory"],
+  ["قاعدة البيانات (.ssdb)", "Database (.ssdb)"],
+  ["شراء خطة / اشتراك", "Buy Plan / Subscription"],
+  ["تحديث النظام (.ssupd)", "System Update (.ssupd)"],
+  ["طرق الدفع", "Payment Methods"],
+  ["التوصيل والمدن", "Delivery & Cities"],
+  ["الفواتير والنماذج (25+)", "Invoices & Templates (25+)"],
+  ["المساعد الذكي", "AI Assistant"],
+  ["التقييمات", "Reviews"],
+  ["إعلاناتي وأرباحها", "My Ads & Revenue"],
+  ["الثيمات والقوالب", "Themes & Templates"],
+  ["إضافة وتعديل المنتجات", "Add & Edit Products"],
+  ["طلبات الموظفين", "Staff Requests"],
+  ["تتبع الطلب برقم التتبع", "Track Order by Tracking #"],
+  ["الملف التعريفي", "My Profile"],
+  ["لا توجد منتجات مطابقة", "No matching products found"],
+  ["العميل:", "Customer:"],
+  ["الإجمالي:", "Total:"],
+  ["المجموع الفرعي:", "Subtotal:"],
+  ["قيمة التوصيل:", "Delivery Fee:"],
+  ["المجموع الكلي:", "Grand Total:"],
+  ["متبقي:", "Left:"],
+  ["غير متوفر", "Out of stock"]
+];
+
+const ORIG_TEXT_MAP = new WeakMap();
+
+function translateDomForLang(rootEl, lang) {
+  if (!rootEl) return;
+  const walker = document.createTreeWalker(rootEl, NodeFilter.SHOW_TEXT, null);
+  const nodes = [];
+  let n;
+  while ((n = walker.nextNode())) {
+    if (n.parentElement && ["SCRIPT", "STYLE", "CODE"].includes(n.parentElement.tagName)) continue;
+    nodes.push(n);
+  }
+  nodes.forEach(node => {
+    if (!ORIG_TEXT_MAP.has(node)) ORIG_TEXT_MAP.set(node, node.nodeValue);
+    const orig = ORIG_TEXT_MAP.get(node);
+    if (lang === "ar") {
+      if (node.nodeValue !== orig) node.nodeValue = orig;
+      return;
+    }
+    let txt = orig;
+    for (const [ar, en] of EN_PHRASE_MAP) {
+      if (txt.includes(ar)) txt = txt.split(ar).join(en);
+    }
+    if (txt !== node.nodeValue) node.nodeValue = txt;
+  });
+}
+
 function applyLanguage(lang) {
   document.documentElement.lang = lang;
   document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
-  document.getElementById("sel-lang").value = lang;
+  const selLang = document.getElementById("sel-lang");
+  if (selLang) selLang.value = lang;
   document.querySelectorAll("[data-i18n]").forEach(el => {
     const k = el.getAttribute("data-i18n");
     if (I18N[lang] && I18N[lang][k]) el.textContent = I18N[lang][k];
   });
+  document.querySelectorAll("[data-i18n-placeholder]").forEach(el => {
+    const k = el.getAttribute("data-i18n-placeholder");
+    if (I18N[lang] && I18N[lang][k]) el.placeholder = I18N[lang][k];
+  });
   const searchEl = document.getElementById("store-search");
   if (searchEl) searchEl.placeholder = I18N[lang].searchPlaceholder;
+  translateDomForLang(document.body, lang);
 }
+
+// Auto-translate dynamically opened modals when in English mode
+setTimeout(() => {
+  const mr = document.getElementById("app-modal-root");
+  if (mr && typeof MutationObserver !== "undefined") {
+    new MutationObserver(() => {
+      if (CURRENT_LANG === "en") translateDomForLang(mr, "en");
+    }).observe(mr, { childList: true, subtree: true });
+  }
+}, 200);
 
 function changeCurrency(curr) {
   currentCurrency = curr;
@@ -99,7 +222,8 @@ function renderHeader() {
     userBar.classList.remove("hidden");
     const defaultAv = "https://ui-avatars.com/api/?background=0284c7&color=fff&name=" + encodeURIComponent(CURRENT_USER.name || CURRENT_USER.username);
     document.getElementById("user-hdr-avatar").src = CURRENT_USER.avatar || defaultAv;
-    document.getElementById("user-hdr-name").textContent = `${CURRENT_USER.name} (${CURRENT_USER.role === "gm" ? "المدير العام" : CURRENT_USER.role === "employee" ? "موظف" : "عميل"})`;
+    const roleLbl = CURRENT_LANG === "en" ? (CURRENT_USER.role === "gm" ? "General Manager" : CURRENT_USER.role === "employee" ? "Employee" : "Customer") : (CURRENT_USER.role === "gm" ? "المدير العام" : CURRENT_USER.role === "employee" ? "موظف" : "عميل");
+    document.getElementById("user-hdr-name").textContent = `${CURRENT_USER.name} (${roleLbl})`;
     document.getElementById("btn-open-dashboard").classList.toggle("hidden", CURRENT_USER.role === "customer");
     document.getElementById("btn-open-profile").classList.toggle("hidden", CURRENT_USER.role !== "customer");
     const rb = document.getElementById("gm-robot-bubble");
@@ -458,9 +582,9 @@ function renderStoreProducts() {
             ${hasDisc && p.discountEnd ? `<div class="countdown-orange" data-end="${p.discountEnd}">⏳ ...</div>` : (hasDisc && p.discountOccasion ? `<div class="countdown-orange">🔥 ${p.discountOccasion}</div>` : "")}
           </div>
           <div style="display:flex;gap:6px;margin-top:12px;flex-wrap:wrap;">
-            <button class="btn3d btn-blue" style="flex:1;justify-content:center;" onclick="openProductDetail('${p.id}')">👁️ عرض</button>
+            <button class="btn3d btn-blue" style="flex:1;justify-content:center;" onclick="openProductDetail('${p.id}')">👁️ ${I18N[CURRENT_LANG].viewBtn || "عرض"}</button>
             <button class="btn3d btn-green" style="flex:1;justify-content:center;" onclick="quickAddToCart('${p.id}')">🛒 ${I18N[CURRENT_LANG].addToCart}</button>
-            <button class="btn3d btn-gold" style="width:100%;justify-content:center;" onclick="openQuickWhatsAppModal('${p.id}')">${WA_ICON_SVG} طلب سريع WhatsApp</button>
+            <button class="btn3d btn-gold" style="width:100%;justify-content:center;" onclick="openQuickWhatsAppModal('${p.id}')">${WA_ICON_SVG} ${I18N[CURRENT_LANG].quickWa || "طلب سريع WhatsApp"}</button>
           </div>
         </div>
       </div>`;
