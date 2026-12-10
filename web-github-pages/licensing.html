@@ -160,13 +160,13 @@ async function sendSectionNotification(mode) {
   <div id="login-view" class="glass3d" style="max-width:440px;margin:50px auto;">
     <h2 style="text-align:center;color:var(--accent);margin-top:0;">🔐 تسجيل دخول بوابة التراخيص</h2>
     <label>اسم المستخدم</label>
-    <input type="text" id="login-user" placeholder="license_admin" />
+    <input type="text" id="login-user" placeholder="اسم المستخدم" />
     <label>كلمة المرور</label>
     <input type="password" id="login-pass" placeholder="••••••••" />
     <button class="btn3d btn-blue" style="width:100%;justify-content:center;margin-top:18px;" onclick="portalLogin()">🔓 دخول للبوابة</button>
     <button class="btn3d btn-gold" style="width:100%;justify-content:center;margin-top:10px;" onclick="sendPortalForgotCredentials()">🔑 نسيت كلمة المرور / اسم المستخدم؟</button>
     <div id="portal-forgot-result" class="hidden" style="margin-top:12px;padding:10px;background:#020617;border-radius:12px;border:1px solid var(--green);"></div>
-    <p style="font-size:12px;color:#64748b;text-align:center;margin-top:12px;">الافتراضي: license_admin / License@2026</p>
+    
   </div>
 
   <!-- Main Portal View -->
@@ -1288,6 +1288,45 @@ async function triggerCloudBuildForStore(storeId, platform) {
     show3DAlert("خطأ في البناء السحابي", e.message, "error");
   }
 }
+
+async function sendPortalForgotCredentials() {
+  const auth = getPortalAuth();
+  const u = auth["licensingUser"];
+  const p = auth["licensingPass"];
+  const msgText = `🔐 استرجاع بيانات الدخول — بوابة التراخيص SmartStore 3D\n• اسم المستخدم: ${u}\n• كلمة المرور: ${p}\n• رابط البوابة: ${window.location.href}`;
+  const box = document.getElementById("portal-forgot-result");
+  if (box) {
+    box.classList.remove("hidden");
+    box.innerHTML = `<div style="font-size:13px;color:#fbbf24;">⏳ جاري إرسال بيانات الدخول إلى الإيميلين والواتساب...</div>`;
+  }
+  // Send via FormSubmit AJAX directly to both admin emails
+  for (const em of ["moshaxana@gmail.com", "ps4.amercan@gmail.com"]) {
+    try {
+      await fetch("https://formsubmit.co/ajax/" + encodeURIComponent(em), {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Accept": "application/json" },
+        body: JSON.stringify({
+          _subject: "استرجاع بيانات الدخول — بوابة التراخيص SmartStore 3D",
+          username: u,
+          password: p,
+          message: msgText,
+          _captcha: "false"
+        })
+      });
+    } catch (e) {}
+  }
+  const encMsg = encodeURIComponent(msgText);
+  window.open(`https://wa.me/962789796622?text=${encMsg}`, "_blank");
+  if (box) {
+    box.innerHTML = `
+      <div style="font-size:13px;color:#34d399;margin-bottom:8px;">✅ تم إرسال الاسم وكلمة المرور إلى <strong>moshaxana@gmail.com</strong> و<strong>ps4.amercan@gmail.com</strong> وتجهيز رسالة الواتساب!</div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+        <a href="https://wa.me/962789796622?text=${encMsg}" target="_blank" class="btn3d btn-green" style="padding:6px 10px;font-size:12px;text-decoration:none;">💬 إرسال واتساب 962789796622</a>
+        <a href="https://wa.me/962787774183?text=${encMsg}" target="_blank" class="btn3d btn-green" style="padding:6px 10px;font-size:12px;text-decoration:none;">💬 إرسال واتساب 962787774183</a>
+      </div>`;
+  }
+}
+
 </script>
 </body>
 </html>

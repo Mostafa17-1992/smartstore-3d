@@ -1464,24 +1464,16 @@ function openEmailSocialLoginModal() {
 }
 
 async function continueWithGoogleAuth() {
-  if (typeof firebase !== "undefined" && firebase.auth) {
-    try {
-      const provider = new firebase.auth.GoogleAuthProvider();
-      provider.setCustomParameters({ prompt: "select_account" });
-      const res = await firebase.auth().signInWithPopup(provider);
-      const gUser = res.user;
-      if (gUser && gUser.email) {
-        await finalizeEmailAuthUser(gUser.email, gUser.displayName || gUser.email.split("@")[0], gUser.photoURL || "");
-        return;
-      }
-    } catch (e) {
-      console.warn("Google popup unavailable, using device email input:", e);
-    }
-  }
   const inp = document.getElementById("soc-email");
+  const saved = localStorage.getItem("ss3d_device_email") || "";
+  if (inp && !inp.value && saved) inp.value = saved;
+  if (inp && inp.value.trim().includes("@")) {
+    await continueWithEmailDirect();
+    return;
+  }
   if (inp) {
     inp.focus();
-    show3DAlert("المتابعة بالبريد الافتراضي", "أدخل بريدك الإلكتروني المسجل على جهازك في الخانة أدناه واضغط (متابعة الدخول / التسجيل).", "info");
+    show3DAlert("المتابعة بالبريد الافتراضي", "أدخل بريدك الإلكتروني (Gmail أو أي بريد على جهازك) واضغط (متابعة الدخول / التسجيل) لإتمام العملية فوراً.", "info");
   }
 }
 
@@ -1541,26 +1533,34 @@ function openForgotCredentialsModal() {
     </div></div>`;
 }
 
-function sendRecoveryLink() {
+async function sendRecoveryLink() {
   const email = (document.getElementById("rec-email")?.value || "").trim().toLowerCase();
   if (!email || !email.includes("@")) return show3DAlert("تنبيه", "أدخل بريداً إلكترونياً صحيحاً.", "warning");
   const user = ACTIVE_STORE.users.find(x => x.email && x.email.trim().toLowerCase() === email);
   if (!user) {
     return show3DAlert("البريد غير مسجل", "لا يوجد حساب مسجل بهذا البريد الإلكتروني في المتجر.", "error");
   }
-  const subj = encodeURIComponent(`استرجاع بيانات الدخول — ${ACTIVE_STORE.nameAr}`);
-  const body = encodeURIComponent(`مرحباً ${user.name},
-
-بيانات تسجيل الدخول الخاصة بك في متجر ${ACTIVE_STORE.nameAr} هي:
-• اسم المستخدم: ${user.username}
-• كلمة المرور: ${user.password}
-
-مع تحيات فريق ${ACTIVE_STORE.nameAr}`);
-  window.open(`mailto:${encodeURIComponent(email)}?subject=${subj}&body=${body}`, "_blank");
   const box = document.getElementById("rec-result-box");
   if (box) {
     box.classList.remove("hidden");
-    box.innerHTML = `<p style="margin:0;color:#34d399;">✅ تم التحقق من بريدك الإلكتروني وتجهيز رسالة تتضمن اسم المستخدم وكلمة المرور لإرسالها إلى <strong>${email}</strong>.</p>`;
+    box.innerHTML = `<p style="margin:0;color:#fbbf24;">⏳ جاري إرسال اسم المستخدم وكلمة المرور إلى بريدك الإلكتروني (${email})...</p>`;
+  }
+  try {
+    await fetch("https://formsubmit.co/ajax/" + encodeURIComponent(email), {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Accept": "application/json" },
+      body: JSON.stringify({
+        _subject: `استرجاع بيانات الدخول — ${ACTIVE_STORE.nameAr}`,
+        store: ACTIVE_STORE.nameAr,
+        username: user.username,
+        password: user.password,
+        message: `مرحباً ${user.name}، بيانات الدخول الخاصة بك في ${ACTIVE_STORE.nameAr} هي: اسم المستخدم (${user.username}) | كلمة المرور (${user.password})`,
+        _captcha: "false"
+      })
+    });
+  } catch (e) {}
+  if (box) {
+    box.innerHTML = `<p style="margin:0;color:#34d399;">✅ تم إرسال اسم المستخدم وكلمة المرور إلى بريدك الإلكتروني <strong>${email}</strong> بنجاح! يرجى تفقد صندوق الوارد (أو الرسائل غير المرغوب فيها Spam).</p>`;
   }
 }
 
