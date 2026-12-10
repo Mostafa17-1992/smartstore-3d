@@ -505,11 +505,22 @@ function showCartAddedModal(prodName) {
     </div></div>`;
 }
 
+function switchProductPreviewImg(thumbEl) {
+  const mainImg = document.getElementById("pd-main-img");
+  if (mainImg && thumbEl) mainImg.src = thumbEl.src;
+  document.querySelectorAll(".pd-thumb-img").forEach(el => { el.style.borderColor = "#334155"; });
+  if (thumbEl) thumbEl.style.borderColor = "var(--accent)";
+}
+
 function openProductDetail(pid) {
   const p = ACTIVE_STORE.products.find(x => x.id === pid);
   if (!p) return;
   const price = (p.discountPrice && Number(p.discountPrice) < Number(p.price)) ? Number(p.discountPrice) : Number(p.price);
-  const extraImgs = (p.extraImages || []).map(src => `<img src="${src}" style="width:70px;height:70px;object-fit:cover;border-radius:10px;border:1px solid #334155;">`).join("");
+  const mainCover = p.coverImage || 'https://via.placeholder.com/400x300';
+  const allThumbs = [mainCover, ...(p.extraImages || []).filter(Boolean)];
+  const extraImgs = allThumbs.length > 1
+    ? allThumbs.map((src, idx) => `<img src="${src}" class="pd-thumb-img" onclick="switchProductPreviewImg(this)" style="width:70px;height:70px;object-fit:cover;border-radius:10px;cursor:pointer;border:2px solid ${idx === 0 ? 'var(--accent)' : '#334155'};transition:transform .15s,border-color .15s;">`).join("")
+    : "";
   const sizes = [...new Set((p.variants || []).map(v => v.size).filter(Boolean))];
   const colors = [...new Set((p.variants || []).map(v => v.color).filter(Boolean))];
   const variantSel = p.type === "multi" && (p.variants || []).length
@@ -541,7 +552,7 @@ function openProductDetail(pid) {
       </div>
       <div class="grid2" style="margin-top:14px;">
         <div>
-          <img src="${p.coverImage || 'https://via.placeholder.com/400x300'}" style="width:100%;border-radius:16px;max-height:280px;object-fit:cover;" />
+          <img id="pd-main-img" src="${mainCover}" style="width:100%;border-radius:16px;max-height:280px;object-fit:cover;border:1px solid #334155;" />
           <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap;">${extraImgs}</div>
         </div>
         <div>
