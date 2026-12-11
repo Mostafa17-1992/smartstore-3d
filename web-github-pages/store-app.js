@@ -759,14 +759,23 @@ function renderCategoriesFilter() {
 }
 
 function renderStoreProducts() {
-  const q = (document.getElementById("store-search").value || "").toLowerCase();
+  const sEl = document.getElementById("store-search");
+  if (sEl && typeof setupSmartSearchDropdown === "function") {
+    setupSmartSearchDropdown(sEl, () => (ACTIVE_STORE?.products || []).map(p => ({
+      label: CURRENT_LANG === "ar" ? (p.nameAr || p.nameEn) : (p.nameEn || p.nameAr),
+      sub: `${p.id || ""} | ${formatPrice((p.discountPrice && Number(p.discountPrice) < Number(p.price)) ? p.discountPrice : p.price, CURRENT_LANG)}`,
+      value: CURRENT_LANG === "ar" ? (p.nameAr || p.nameEn) : (p.nameEn || p.nameAr)
+    })), () => renderStoreProducts());
+  }
+  const nFn = typeof normalizeSearchText === "function" ? normalizeSearchText : (s => String(s||"").toLowerCase());
+  const q = nFn(sEl?.value || "");
   const cat = document.getElementById("store-cat-filter").value;
   const grid = document.getElementById("products-grid");
 
   const prods = Array.isArray(ACTIVE_STORE && ACTIVE_STORE.products) ? ACTIVE_STORE.products : [];
   const filtered = prods.filter(p => {
     const matchCat = cat === "ALL" || p.categoryId === cat;
-    const matchQ = !q || (p.nameAr || "").toLowerCase().includes(q) || (p.nameEn || "").toLowerCase().includes(q) || (p.barcode || "").includes(q);
+    const matchQ = !q || nFn(p.nameAr).includes(q) || nFn(p.nameEn).includes(q) || nFn(p.id).includes(q) || nFn(p.barcode).includes(q);
     return matchCat && matchQ;
   });
 
@@ -1281,13 +1290,22 @@ function openMembersDirectoryModal() {
       <input id="members-search-inp" placeholder="ابحث بالاسم أو رقم ID..." style="margin-top:10px;" oninput="renderMembersDirectoryList()" />
       <div id="members-dir-list" style="margin-top:12px;max-height:380px;overflow-y:auto;display:grid;gap:8px;"></div>
     </div></div>`;
+  const mEl = document.getElementById("members-search-inp");
+  if (mEl && typeof setupSmartSearchDropdown === "function") {
+    setupSmartSearchDropdown(mEl, () => (ACTIVE_STORE?.users || []).map(u => ({
+      label: u.name || u.username,
+      sub: `ID: ${u.id}`,
+      value: u.name || u.id
+    })), () => renderMembersDirectoryList());
+  }
   renderMembersDirectoryList();
 }
 
 function renderMembersDirectoryList() {
-  const q = (document.getElementById("members-search-inp")?.value || "").trim().toLowerCase();
+  const nFn = typeof normalizeSearchText === "function" ? normalizeSearchText : (s => String(s||"").toLowerCase());
+  const q = nFn(document.getElementById("members-search-inp")?.value || "");
   const list = (ACTIVE_STORE.users || []).filter(u =>
-    !q || (u.name || "").toLowerCase().includes(q) || (u.id || "").toLowerCase().includes(q)
+    !q || nFn(u.name).includes(q) || nFn(u.username).includes(q) || nFn(u.id).includes(q)
   );
   const box = document.getElementById("members-dir-list");
   if (!box) return;

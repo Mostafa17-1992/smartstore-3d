@@ -266,21 +266,25 @@ function renderDashTabContent() {
       break;
     }
     case "all_orders": {
-      const q = (document.getElementById("all-ord-q")?.value || "").toLowerCase();
-      const list = ACTIVE_STORE.orders.filter(o => !q || o.id.toLowerCase().includes(q) || o.customerName.toLowerCase().includes(q));
       box.innerHTML = `
         <h3 style="margin-top:0;color:var(--accent);">🧾 كل الطلبات</h3>
-        <input id="all-ord-q" placeholder="ابحث برقم الطلب أو اسم العميل..." value="${q}" oninput="renderDashTabContent()" style="max-width:340px;" />
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+          <input id="all-ord-q" placeholder="ابحث برقم الطلب أو اسم العميل..." oninput="filterAllOrdersDashTable()" style="max-width:340px;margin:0;" />
+          <button class="btn3d btn-blue" onclick="filterAllOrdersDashTable()">🔍 بحث</button>
+        </div>
         <table><thead><tr><th>رقم الطلب</th><th>العميل</th><th>الإجمالي</th><th>الحالة</th><th>الفاتورة</th></tr></thead>
-        <tbody>${list.map(o => {
-          const stLbl = o.status === "cancelled" ? "ملغي ❌" : o.status === "refunded" ? "مرجع ↩️" : o.paymentConfirmed ? "مدفوع ✅" : o.status === "pending" ? "معلق ⏳" : o.status;
-          return `<tr><td>${o.id}</td><td>${o.customerName}</td><td>${(o.subtotal+o.deliveryFee).toFixed(2)} د.أ</td><td>${stLbl}</td><td style="display:flex;gap:4px;flex-wrap:wrap;">
-            <button class="btn3d btn-slate" style="padding:4px 8px;font-size:11px;" onclick="previewOrderInvoice('${o.id}')">👁️ معاينة</button>
-            <button class="btn3d btn-blue" style="padding:4px 8px;font-size:11px;" onclick="printOrderInvoice('${o.id}','A4')">🖨️ طباعة</button>
-            ${(!o.paymentConfirmed && o.status !== "cancelled" && o.status !== "refunded") ? `<button class="btn3d btn-green" style="padding:4px 8px;font-size:11px;" onclick="markOrderPaid('${o.id}')">✅ تم الدفع</button>` : ""}
-            ${(o.status !== "cancelled" && o.status !== "refunded") ? `<button class="btn3d btn-red" style="padding:4px 8px;font-size:11px;" onclick="cancelOrderAction('${o.id}')">❌ ملغي</button>` : ""}
-          </td></tr>`;
-        }).join("")}</tbody></table>`;
+        <tbody id="all-ord-tbody"></tbody></table>`;
+      setTimeout(() => {
+        filterAllOrdersDashTable();
+        const el = document.getElementById("all-ord-q");
+        if (el && typeof setupSmartSearchDropdown === "function") {
+          setupSmartSearchDropdown(el, () => (ACTIVE_STORE.orders || []).map(o => ({
+            label: `${o.id} — ${o.customerName}`,
+            sub: `${(Number(o.subtotal||0)+Number(o.deliveryFee||0)).toFixed(2)} د.أ`,
+            value: o.id
+          })), () => filterAllOrdersDashTable());
+        }
+      }, 10);
       break;
     }
     case "refunds": {
@@ -348,16 +352,26 @@ function renderDashTabContent() {
       break;
     }
     case "customers": {
-      const cq = (document.getElementById("cust-search-q")?.value || "").toLowerCase();
-      const custs = ACTIVE_STORE.users.filter(u => u.role === "customer" && (!cq || u.name.toLowerCase().includes(cq) || u.id.toLowerCase().includes(cq)));
       box.innerHTML = `
         <h3 style="margin-top:0;color:var(--accent);">👥 معلومات العملاء</h3>
-        <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
-          <input id="cust-search-q" placeholder="ابحث باسم الزبون أو رقم ID..." value="${cq}" oninput="renderDashTabContent()" style="max-width:300px;margin:0;" />
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+          <input id="cust-search-q" placeholder="ابحث باسم الزبون أو رقم ID أو الهاتف..." oninput="filterCustomersDashTable()" onkeydown="if(event.key==='Enter')filterCustomersDashTable()" style="max-width:300px;margin:0;" />
+          <button class="btn3d btn-blue" onclick="filterCustomersDashTable()">🔍 بحث</button>
           <button class="btn3d btn-green" onclick="openRegisterModal()">➕ إضافة عميل جديد</button>
         </div>
         <table><thead><tr><th>ID</th><th>الاسم</th><th>الهاتف</th><th>المدينة</th><th>إجراءات</th></tr></thead>
-        <tbody>${custs.map(c => `<tr><td>${c.id}</td><td>${c.name}</td><td>${c.phone}</td><td>${c.city}</td><td style="display:flex;gap:5px;flex-wrap:wrap;"><button class="btn3d btn-blue" style="padding:5px 9px;" onclick="viewCustomerDetailsModal('${c.id}')">👁️ عرض وطباعة</button> <button class="btn3d btn-gold" style="padding:5px 9px;" onclick="editCustomerModal('${c.id}')">✏️ تعديل</button> <button class="btn3d btn-red" style="padding:5px 9px;" onclick="deleteUser('${c.id}')">🗑️ حذف</button></td></tr>`).join("")}</tbody></table>`;
+        <tbody id="cust-dash-tbody"></tbody></table>`;
+      setTimeout(() => {
+        filterCustomersDashTable();
+        const el = document.getElementById("cust-search-q");
+        if (el && typeof setupSmartSearchDropdown === "function") {
+          setupSmartSearchDropdown(el, () => (ACTIVE_STORE.users || []).filter(u => u.role === "customer").map(c => ({
+            label: c.name || c.username,
+            sub: `${c.id} | ${c.phone || ""}`,
+            value: c.name || c.id
+          })), () => filterCustomersDashTable());
+        }
+      }, 10);
       break;
     }
     case "cat_countries": {
@@ -1111,21 +1125,25 @@ function viewCustomerDetailsModal(cid) {
         <h3 style="color:var(--accent);margin:0;">👤 تفاصيل العميل الكاملة (${escUserHtml(c.id)})</h3>
         <button class="btn3d btn-red" style="padding:5px 10px;" onclick="closeAppModal()">✖</button>
       </div>
-      <div style="display:flex;gap:14px;align-items:center;margin-top:12px;padding:12px;background:#020617;border:1px solid #334155;border-radius:14px;">
-        <img src="${avUrl}" style="width:74px;height:74px;border-radius:50%;object-fit:cover;border:2px solid var(--accent);" />
-        <div style="font-size:13px;line-height:1.7;">
-          <div style="font-size:16px;">${typeof renderStyledUserName === "function" ? renderStyledUserName(c, ACTIVE_STORE) : escUserHtml(c.name)}</div>
-          <div><strong>اسم المستخدم:</strong> ${escUserHtml(c.username)} | <strong>كلمة المرور:</strong> <code style="color:var(--gold);">${escUserHtml(c.password || "-")}</code></div>
-          <div><strong>الإيميل:</strong> ${escUserHtml(c.email || "-")} | <strong>الهاتف:</strong> ${escUserHtml(c.phone || "-")}</div>
-          <div><strong>الدولة والمدينة:</strong> ${escUserHtml(c.country || "-")} - ${escUserHtml(c.city || "-")}</div>
-          <div><strong>الجنس:</strong> ${escUserHtml(c.gender || "-")} | <strong>العمر:</strong> ${escUserHtml(c.age || "-")} | <strong>تاريخ التسجيل:</strong> ${regDate}</div>
+      <div style="margin-top:12px;padding:12px;background:#020617;border:1px solid #334155;border-radius:14px;">
+        <strong style="color:var(--accent);display:block;margin-bottom:8px;">1️⃣ القسم الأول: تفاصيل العميل الكاملة</strong>
+        <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap;">
+          <img src="${avUrl}" style="width:74px;height:74px;border-radius:50%;object-fit:cover;border:2px solid var(--accent);" />
+          <div style="font-size:13px;line-height:1.7;flex:1;">
+            <div style="font-size:16px;">${typeof renderStyledUserName === "function" ? renderStyledUserName(c, ACTIVE_STORE) : escUserHtml(c.name)}</div>
+            <div><strong>اسم المستخدم:</strong> ${escUserHtml(c.username)} | <strong>كلمة المرور:</strong> <code style="color:var(--gold);">${escUserHtml(c.password || "-")}</code></div>
+            <div><strong>الإيميل:</strong> ${escUserHtml(c.email || "-")} | <strong>الهاتف:</strong> ${escUserHtml(c.phone || "-")}</div>
+            <div><strong>الدولة والمدينة:</strong> ${escUserHtml(c.country || "-")} - ${escUserHtml(c.city || "-")}</div>
+            <div><strong>الجنس:</strong> ${escUserHtml(c.gender || "-")} | <strong>العمر:</strong> ${escUserHtml(c.age || "-")} | <strong>تاريخ التسجيل:</strong> ${regDate}</div>
+          </div>
         </div>
       </div>
       <div style="margin-top:12px;padding:12px;background:#020617;border:1px solid #334155;border-radius:14px;">
-        <strong style="color:var(--gold);display:block;margin-bottom:8px;">📊 إحصائيات المشتريات والطلبات (تحديد الفترة):</strong>
+        <strong style="color:var(--gold);display:block;margin-bottom:8px;">2️⃣ القسم الثاني: إحصائيات المشتريات والطلبات (تحديد الفترة)</strong>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px;">
-          <label style="margin:0;font-size:12px;">من:</label><input type="date" id="cust-rep-from" style="width:auto;margin:0;" onchange="updateCustomerStatsView('${escUserHtml(c.id)}')" />
-          <label style="margin:0;font-size:12px;">إلى:</label><input type="date" id="cust-rep-to" style="width:auto;margin:0;" onchange="updateCustomerStatsView('${escUserHtml(c.id)}')" />
+          <label style="margin:0;font-size:12px;">من:</label><input type="date" id="cust-rep-from" style="width:auto;margin:0;" />
+          <label style="margin:0;font-size:12px;">إلى:</label><input type="date" id="cust-rep-to" style="width:auto;margin:0;" />
+          <button type="button" class="btn3d btn-blue" style="padding:6px 12px;font-size:12px;" onclick="updateCustomerStatsView('${escUserHtml(c.id)}')">🔍 بحث</button>
         </div>
         <div id="cust-stats-box"></div>
       </div>
@@ -2587,4 +2605,45 @@ async function saveGrantablePermissions() {
   ACTIVE_STORE.grantablePermissions = Array.from(document.querySelectorAll(".uc-grant-chk:checked")).map(c => c.value);
   await saveState(ACTIVE_STORE);
   show3DAlert("تم الحفظ", "تم حفظ قائمة الصلاحيات المسموح بمنحها عند إضافة مستخدمين جدد.", "success");
+}
+
+
+function filterCustomersDashTable() {
+  const nFn = typeof normalizeSearchText === "function" ? normalizeSearchText : (s => String(s||"").toLowerCase());
+  const cq = nFn(document.getElementById("cust-search-q")?.value || "");
+  const tbody = document.getElementById("cust-dash-tbody");
+  if (!tbody) return;
+  const custs = (ACTIVE_STORE.users || []).filter(u =>
+    u.role === "customer" && (!cq || nFn(u.name).includes(cq) || nFn(u.id).includes(cq) || nFn(u.phone).includes(cq) || nFn(u.username).includes(cq))
+  );
+  tbody.innerHTML = custs.map(c => `<tr>
+    <td>${escUserHtml(c.id)}</td>
+    <td>${typeof renderStyledUserName === "function" ? renderStyledUserName(c, ACTIVE_STORE) : escUserHtml(c.name)}</td>
+    <td>${escUserHtml(c.phone || "-")}</td>
+    <td>${escUserHtml(c.city || "-")}</td>
+    <td style="display:flex;gap:5px;flex-wrap:wrap;">
+      <button class="btn3d btn-blue" style="padding:5px 9px;" onclick="viewCustomerDetailsModal('${escUserHtml(c.id)}')">👁️ عرض وطباعة</button>
+      <button class="btn3d btn-gold" style="padding:5px 9px;" onclick="editCustomerModal('${escUserHtml(c.id)}')">✏️ تعديل</button>
+      <button class="btn3d btn-red" style="padding:5px 9px;" onclick="deleteUser('${escUserHtml(c.id)}')">🗑️ حذف</button>
+    </td>
+  </tr>`).join("") || '<tr><td colspan="5">لا يوجد عملاء مطابقون</td></tr>';
+}
+
+function filterAllOrdersDashTable() {
+  const nFn = typeof normalizeSearchText === "function" ? normalizeSearchText : (s => String(s||"").toLowerCase());
+  const q = nFn(document.getElementById("all-ord-q")?.value || "");
+  const tbody = document.getElementById("all-ord-tbody");
+  if (!tbody) return;
+  const list = (ACTIVE_STORE.orders || []).filter(o =>
+    !q || nFn(o.id).includes(q) || nFn(o.customerName).includes(q) || nFn(o.customerPhone).includes(q) || nFn(o.trackingNumber).includes(q)
+  );
+  tbody.innerHTML = list.map(o => {
+    const stLbl = o.status === "cancelled" ? "ملغي ❌" : o.status === "refunded" ? "مرجع ↩️" : o.paymentConfirmed ? "مدفوع ✅" : o.status === "pending" ? "معلق ⏳" : o.status;
+    return `<tr><td>${o.id}</td><td>${o.customerName}</td><td>${(Number(o.subtotal||0)+Number(o.deliveryFee||0)).toFixed(2)} د.أ</td><td>${stLbl}</td><td style="display:flex;gap:4px;flex-wrap:wrap;">
+      <button class="btn3d btn-slate" style="padding:4px 8px;font-size:11px;" onclick="previewOrderInvoice('${o.id}')">👁️ معاينة</button>
+      <button class="btn3d btn-blue" style="padding:4px 8px;font-size:11px;" onclick="printOrderInvoice('${o.id}','A4')">🖨️ طباعة</button>
+      ${(!o.paymentConfirmed && o.status !== "cancelled" && o.status !== "refunded") ? `<button class="btn3d btn-green" style="padding:4px 8px;font-size:11px;" onclick="markOrderPaid('${o.id}')">✅ تم الدفع</button>` : ""}
+      ${(o.status !== "cancelled" && o.status !== "refunded") ? `<button class="btn3d btn-red" style="padding:4px 8px;font-size:11px;" onclick="cancelOrderAction('${o.id}')">❌ ملغي</button>` : ""}
+    </td></tr>`;
+  }).join("") || '<tr><td colspan="5">لا توجد طلبات مطابقة</td></tr>';
 }

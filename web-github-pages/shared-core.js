@@ -729,23 +729,66 @@ function buildReportHTML(store, title, summaryRowsHtml, tableHtml, paperSize = "
   </body></html>`;
 }
 
-function printHTMLWindow(htmlContent) {
-  const win = window.open("", "_blank", "width=900,height=740");
-  if (!win) {
-    if (typeof show3DAlert === "function") show3DAlert("تنبيه", "يرجى السماح للنوافذ المنبثقة (Pop-ups) في المتصفح لإتمام الطباعة أو حفظ PDF.", "warning");
-    return;
+function closeSmartPrintOverlay() {
+  const ov = document.getElementById("smart-print-overlay");
+  if (ov) ov.remove();
+}
+
+function triggerSmartIframePrint() {
+  const ifr = document.getElementById("smart-print-iframe");
+  if (!ifr) return;
+  try {
+    ifr.contentWindow.focus();
+    ifr.contentWindow.print();
+  } catch (e) {
+    try { window.print(); } catch (e2) { console.warn(e2); }
   }
-  win.document.open();
-  win.document.write(htmlContent);
-  win.document.close();
-  let printed = false;
-  const triggerPrint = () => {
-    if (printed) return;
-    printed = true;
-    try { win.focus(); win.print(); } catch (e) { console.warn(e); }
-  };
-  win.onload = () => setTimeout(triggerPrint, 250);
-  setTimeout(triggerPrint, 900);
+}
+
+function printHTMLWindow(htmlContent) {
+  closeSmartPrintOverlay();
+  if (!document.getElementById("smart-print-style")) {
+    const st = document.createElement("style");
+    st.id = "smart-print-style";
+    st.textContent = `
+      #smart-print-overlay { position:fixed; inset:0; background:rgba(2,6,23,0.92); backdrop-filter:blur(6px); z-index:99999; display:flex; flex-direction:column; padding:10px; }
+      #smart-print-bar { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding:10px 14px; background:#0f172a; border:1px solid #38bdf8; border-radius:14px; margin-bottom:10px; }
+      #smart-print-frame-wrap { flex:1; background:#e2e8f0; border-radius:14px; overflow:auto; display:flex; justify-content:center; padding:12px; }
+      #smart-print-iframe { width:100%; max-width:900px; height:100%; min-height:70vh; border:none; background:#fff; border-radius:10px; box-shadow:0 10px 30px rgba(0,0,0,0.35); }
+      @media print {
+        body > *:not(#smart-print-overlay) { display:none !important; }
+        #smart-print-overlay { position:static; background:#fff; padding:0; }
+        #smart-print-bar { display:none !important; }
+        #smart-print-frame-wrap { padding:0; background:#fff; overflow:visible; }
+        #smart-print-iframe { width:100%; max-width:none; box-shadow:none; }
+      }
+    `;
+    document.head.appendChild(st);
+  }
+  const ov = document.createElement("div");
+  ov.id = "smart-print-overlay";
+  ov.innerHTML = `
+    <div id="smart-print-bar">
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+        <button type="button" class="btn3d btn-blue" onclick="triggerSmartIframePrint()">🖨️ طباعة / حفظ PDF</button>
+        <span style="color:#cbd5e1;font-size:12px;">معاينة جاهزة للطباعة والحفظ</span>
+      </div>
+      <button type="button" class="btn3d btn-red" onclick="closeSmartPrintOverlay()">↩️ رجوع / إغلاق</button>
+    </div>
+    <div id="smart-print-frame-wrap">
+      <iframe id="smart-print-iframe"></iframe>
+    </div>
+  `;
+  document.body.appendChild(ov);
+  const ifr = document.getElementById("smart-print-iframe");
+  try {
+    const doc = ifr.contentDocument || ifr.contentWindow.document;
+    doc.open();
+    doc.write(htmlContent);
+    doc.close();
+  } catch (e) {
+    ifr.srcdoc = htmlContent;
+  }
 }
 
 // ============================================================================
@@ -1020,4 +1063,78 @@ function getUserRegistrationDate(user, store) {
     if (!isNaN(sd.getTime())) return sd;
   }
   return null;
+}
+
+// ============================================================================
+// 13. UNIVERSAL ARABIC/ENGLISH LIVE SEARCH AUTOCOMPLETE ENGINE
+// ============================================================================
+function normalizeSearchText(s) {
+  return String(s || "")
+    .toLowerCase()
+    .replace(/[أإآٱ]/g, "ا")
+    .replace(/ة/g, "ه")
+    .replace(/ى/g, "ي")
+    .replace(/[\u064B-\u065F]/g, "")
+    .trim();
+}
+
+function setupSmartSearchDropdown(inputEl, getItemsFn, onSelectFn) {
+  if (!inputEl || inputEl.dataset.smartSearchBound === "1") return;
+  inputEl.dataset.smartSearchBound = "1";
+  if (!document.getElementById("smart-ac-style")) {
+    const st = document.createElement("style");
+    st.id = "smart-ac-style";
+    st.textContent = `
+      .smart-ac-menu { position:fixed; z-index:99990; background:#0f172a; border:1px solid #38bdf8; border-radius:12px; box-shadow:0 14px 35px rgba(0,0,0,0.65); max-height:240px; overflow-y:auto; display:none; }
+      .smart-ac-item { padding:8px 12px; cursor:pointer; border-bottom:1px solid rgba(51,65,85,0.6); display:flex; justify-content:space-between; align-items:center; gap:8px; font-size:13px; color:#f8fafc; }
+      .smart-ac-item:last-child { border-bottom:none; }
+      .smart-ac-item:hover { background:rgba(56,189,248,0.18); }
+    `;
+    document.head.appendChild(st);
+  }
+  const menu = document.createElement("div");
+  menu.className = "smart-ac-menu";
+  document.body.appendChild(menu);
+
+  const positionMenu = () => {
+    const r = inputEl.getBoundingClientRect();
+    menu.style.left = r.left + "px";
+    menu.style.top = (r.bottom + 4) + "px";
+    menu.style.width = Math.max(r.width, 240) + "px";
+  };
+
+  const renderMenu = () => {
+    if (!document.body.contains(inputEl)) { menu.remove(); return; }
+    const raw = inputEl.value || "";
+    const q = normalizeSearchText(raw);
+    if (!q) { menu.style.display = "none"; return; }
+    const items = (getItemsFn() || []).filter(it => {
+      const hay = normalizeSearchText((it.label || "") + " " + (it.sub || "") + " " + (it.value || ""));
+      return hay.includes(q);
+    }).slice(0, 12);
+    if (!items.length) { menu.style.display = "none"; return; }
+    positionMenu();
+    menu.innerHTML = items.map((it, idx) => `
+      <div class="smart-ac-item" data-idx="${idx}">
+        <span>${String(it.label || "").replace(/</g, "&lt;")}</span>
+        ${it.sub ? `<small style="color:#94a3b8;font-size:11px;">${String(it.sub).replace(/</g, "&lt;")}</small>` : ""}
+      </div>`).join("");
+    menu.style.display = "block";
+    menu.querySelectorAll(".smart-ac-item").forEach(el => {
+      el.onmousedown = (ev) => {
+        ev.preventDefault();
+        const item = items[Number(el.dataset.idx)];
+        if (!item) return;
+        inputEl.value = item.value;
+        menu.style.display = "none";
+        if (onSelectFn) onSelectFn(item);
+        else inputEl.dispatchEvent(new Event("input", { bubbles: true }));
+      };
+    });
+  };
+
+  inputEl.addEventListener("input", renderMenu);
+  inputEl.addEventListener("focus", renderMenu);
+  inputEl.addEventListener("blur", () => setTimeout(() => { menu.style.display = "none"; }, 160));
+  window.addEventListener("scroll", () => { if (menu.style.display === "block") positionMenu(); }, true);
 }

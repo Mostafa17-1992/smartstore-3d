@@ -217,6 +217,10 @@
           </div>
         </div>
       </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px;">
+        <input id="lic-store-search" placeholder="🔍 ابحث باسم المتجر أو ID Store أو مفتاح التفعيل..." oninput="window.__LAST_REG && renderStoresTable(window.__LAST_REG)" style="max-width:360px;margin:0;" />
+        <button type="button" class="btn3d btn-blue" style="padding:8px 14px;" onclick="window.__LAST_REG && renderStoresTable(window.__LAST_REG)">🔍 بحث</button>
+      </div>
       <div style="overflow-x:auto;">
         <table>
           <thead><tr><th>ID Store</th><th>اسم المتجر</th><th>حد المنتجات/التصنيفات</th><th>مفتاح التفعيل</th><th>الحالة</th><th>الانتهاء</th><th>إجراءات</th></tr></thead>
@@ -418,8 +422,21 @@ async function createNewStore() {
 }
 
 function renderStoresTable(reg) {
+  window.__LAST_REG = reg;
+  const sEl = document.getElementById("lic-store-search");
+  if (sEl && typeof setupSmartSearchDropdown === "function") {
+    setupSmartSearchDropdown(sEl, () => Object.values(reg.stores || {}).map(st => ({
+      label: `${st.nameAr} (${st.nameEn || st.nameAr})`,
+      sub: `${st.storeId} | ${st.licenseKey}`,
+      value: st.storeId
+    })), () => renderStoresTable(reg));
+  }
+  const nFn = typeof normalizeSearchText === "function" ? normalizeSearchText : (s => String(s||"").toLowerCase());
+  const q = nFn(sEl?.value || "");
   const tbody = document.getElementById("stores-tbody");
-  tbody.innerHTML = Object.values(reg.stores).map(st => {
+  tbody.innerHTML = Object.values(reg.stores).filter(st =>
+    !q || nFn(st.nameAr).includes(q) || nFn(st.nameEn).includes(q) || nFn(st.storeId).includes(q) || nFn(st.licenseKey).includes(q)
+  ).map(st => {
     const expired = new Date(st.expiresAt) < new Date();
     const isOk = st.active && !expired;
     const pLim = (st.maxProducts === undefined || st.maxProducts < 0) ? "∞" : st.maxProducts;
