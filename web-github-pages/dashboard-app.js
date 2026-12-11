@@ -1045,6 +1045,59 @@ function renderDashTabContent() {
       break;
     }
 
+    case "my_profile": {
+      const u = CURRENT_USER;
+      const isGm = u.role === "gm";
+      const isVip = typeof isUserVip === "function" ? isUserVip(u, ACTIVE_STORE) : false;
+      const canEditId = isGm || isVip;
+      const avUrl = typeof getUserAvatarUrl === "function" ? getUserAvatarUrl(u, ACTIVE_STORE) : (u.avatar || "");
+      const regDate = typeof getUserRegistrationDate === "function" ? getUserRegistrationDate(u, ACTIVE_STORE) : null;
+      const regStr = regDate ? regDate.toLocaleDateString(CURRENT_LANG === "en" ? "en-US" : "ar-JO") : "غير محدد";
+      const catLabel = typeof getUserCategoryLabel === "function" ? getUserCategoryLabel(u, ACTIVE_STORE, CURRENT_LANG) : (isGm ? "المدير العام" : "موظف");
+      box.innerHTML = `
+        <h3 style="margin-top:0;color:var(--accent);">👤 ملفي الشخصي ومعلومات الحساب</h3>
+        <div class="glass3d" style="display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:16px;">
+          <img id="myprof-avatar-preview" src="${avUrl}" style="width:76px;height:76px;border-radius:50%;object-fit:cover;border:3px solid var(--accent);background:#0f172a;" />
+          <div style="flex:1;min-width:200px;">
+            <div style="font-size:17px;font-weight:900;">${typeof renderStyledUserName === "function" ? renderStyledUserName(u, ACTIVE_STORE) : u.name}</div>
+            <div style="margin:6px 0;display:flex;gap:8px;flex-wrap:wrap;">
+              <span class="badge badge-ok">${catLabel}</span>
+              <span class="badge" style="background:rgba(56,189,248,0.18);color:#38bdf8;">📅 تاريخ التسجيل: ${regStr}</span>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
+              <label class="btn3d btn-blue" style="margin:0;padding:6px 12px;cursor:pointer;">📷 تغيير الصورة<input type="file" accept="image/*" style="display:none;" onchange="previewDashMyAvatar(this)" /></label>
+              <button class="btn3d btn-slate" style="padding:6px 12px;" onclick="resetDashMyAvatar()">🔄 استعادة الصورة التلقائية</button>
+            </div>
+          </div>
+        </div>
+        <div class="grid2">
+          <div>
+            <label>رقم المعرّف (ID) <small style="color:var(--muted);">(${canEditId ? "متاح للتعديل للمدير العام و VIP" : "للقراءة فقط — يتاح لـ VIP والمدير العام"})</small></label>
+            <input id="myprof-id" value="${u.id || ""}" ${canEditId ? "" : "readonly style='opacity:0.7;cursor:not-allowed;'"} />
+            <label>الاسم الكامل</label>
+            <input id="myprof-name" value="${u.name || ""}" />
+            <label>اسم المستخدم للدخول</label>
+            <input id="myprof-user" value="${u.username || ""}" />
+            <label>كلمة المرور الجديدة (اتركها فارغة للإبقاء على الحالية)</label>
+            <input id="myprof-pass" type="password" placeholder="••••••••" />
+          </div>
+          <div>
+            <label>البريد الإلكتروني</label>
+            <input id="myprof-email" value="${u.email || ""}" />
+            <label>رقم الهاتف</label>
+            <input id="myprof-phone" value="${u.phone || ""}" />
+            <label>العمر</label>
+            <input id="myprof-age" type="number" value="${u.age || ""}" placeholder="العمر (اختياري)" />
+            <label>الجنس</label>
+            <select id="myprof-gender">
+              <option value="ذكر" ${(u.gender || "ذكر") === "ذكر" ? "selected" : ""}>ذكر</option>
+              <option value="أنثى" ${u.gender === "أنثى" ? "selected" : ""}>أنثى</option>
+            </select>
+          </div>
+        </div>
+        <button class="btn3d btn-green" style="margin-top:14px;" onclick="saveDashMyProfile()">💾 حفظ التعديلات</button>`;
+      break;
+    }
     case "my_ads": {
       const aq = (document.getElementById("ad-search-q")?.value || "").toLowerCase();
       const ads = (ACTIVE_STORE.ads || []).filter(a => !aq || a.id.toLowerCase().includes(aq) || a.clientName.toLowerCase().includes(aq) || a.title.toLowerCase().includes(aq));
@@ -2332,7 +2385,16 @@ async function saveDefaultPromoAdSettings() {
     whatsapp: (document.getElementById("promo-wa")?.value || "").trim(),
     email: (document.getElementById("promo-email")?.value || "").trim()
   };
+  if (ACTIVE_STORE.customUi && Array.isArray(ACTIVE_STORE.customUi.hiddenElements)) {
+    if (ACTIVE_STORE.defaultPromoAd.enabled && ACTIVE_STORE.defaultPromoAd.showTop) {
+      ACTIVE_STORE.customUi.hiddenElements = ACTIVE_STORE.customUi.hiddenElements.filter(x => x !== "ads-top-slot");
+    }
+    if (ACTIVE_STORE.defaultPromoAd.enabled && ACTIVE_STORE.defaultPromoAd.showBottom) {
+      ACTIVE_STORE.customUi.hiddenElements = ACTIVE_STORE.customUi.hiddenElements.filter(x => x !== "ads-bottom-slot");
+    }
+  }
   await saveState(ACTIVE_STORE);
+  if (typeof applyCustomUiPatch === "function") applyCustomUiPatch();
   if (typeof renderAds === "function") renderAds();
   show3DAlert("تم الحفظ", "تم حفظ إعدادات الإعلان الترويجي الافتراضي بنجاح!", "success");
 }

@@ -1467,19 +1467,19 @@ function renderAds() {
   const botList = activeAds.filter(a => a.position === "bottom");
   const promoCfg = getDefaultPromoAdConfig();
 
-  topSlot.innerHTML = topList.length
-    ? topList.map(makeCard).join("")
-    : (promoCfg.enabled && promoCfg.showTop
-        ? buildDefaultPromoAdHTML("top")
-        : `<span style="color:var(--muted);font-size:13px;">📢 مساحة إعلانية متاحة (أعلى المتجر) — تواصل معنا لحجز إعلانك</span>`);
+  const showTopPromo = promoCfg.enabled && promoCfg.showTop;
+  const showBotPromo = promoCfg.enabled && promoCfg.showBottom;
 
-  botSlot.innerHTML = botList.length
-    ? botList.map(makeCard).join("")
-    : (promoCfg.enabled && promoCfg.showBottom
-        ? buildDefaultPromoAdHTML("bottom")
-        : `<span style="color:var(--muted);font-size:13px;">📢 مساحة إعلانية متاحة (أسفل المتجر) — تواصل معنا لحجز إعلانك</span>`);
+  if (showTopPromo) topSlot.style.display = "";
+  if (showBotPromo) botSlot.style.display = "";
 
-  if ((!topList.length && promoCfg.enabled && promoCfg.showTop) || (!botList.length && promoCfg.enabled && promoCfg.showBottom)) {
+  topSlot.innerHTML = (topList.length ? topList.map(makeCard).join("") : "") +
+    (showTopPromo ? buildDefaultPromoAdHTML("top") : (!topList.length ? `<span style="color:var(--muted);font-size:13px;">📢 مساحة إعلانية متاحة (أعلى المتجر) — تواصل معنا لحجز إعلانك</span>` : ""));
+
+  botSlot.innerHTML = (botList.length ? botList.map(makeCard).join("") : "") +
+    (showBotPromo ? buildDefaultPromoAdHTML("bottom") : (!botList.length ? `<span style="color:var(--muted);font-size:13px;">📢 مساحة إعلانية متاحة (أسفل المتجر) — تواصل معنا لحجز إعلانك</span>` : ""));
+
+  if (showTopPromo || showBotPromo) {
     startPromoAdSlideshow();
   }
 }
