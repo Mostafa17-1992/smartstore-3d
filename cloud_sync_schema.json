@@ -1,16 +1,16 @@
 {
-  "schema_version": "1.0.0",
-  "database_type": "Firebase Firestore (Cloud Real-time Database)",
+  "schema_version": "2.0.0",
+  "database_type": "Firebase Firestore (Subcollection Architecture) + Firebase Storage",
   "collections": {
     "stores": {
-      "document_id": "{storeId} (e.g. ST-1001, sequential auto-generated)",
+      "document_id": "{storeId} (e.g. ST-1001)",
       "fields": {
         "storeId": "string (immutable)",
         "nameAr": "string",
         "nameEn": "string",
         "descAr": "string",
         "descEn": "string",
-        "logo": "string (base64 or URL)",
+        "logo": "string (Firebase Storage URL)",
         "phone": "string",
         "whatsapp": "string",
         "email": "string",
@@ -18,26 +18,47 @@
         "hours": "string",
         "invoiceNotes": "string",
         "active": "boolean",
-        "licenseKey": "string (Windows-style XXXXX-XXXXX-XXXXX-XXXXX-XXXXX)",
         "planName": "string (Silver | Gold | Pro | Trial | Custom)",
         "expiresAt": "ISO-8601 timestamp",
-        "theme": "string (cyber3d | gold3d | emerald3d | minimal3d)",
-        "dbPasswordHash": "string",
-        "users": "array<UserObject> (GM, Employees, Customers)",
-        "products": "array<ProductObject>",
+        "theme": "string",
         "categories": "array<CategoryObject>",
         "countries": "array<CountryObject>",
-        "orders": "array<OrderObject>",
-        "purchases": "array<PurchaseObject>",
-        "employeeRequests": "array<EmployeeRequestObject>",
-        "ads": "array<AdObject>",
-        "ticker": "object (enabled, designId, font, fontSize, color, customFonts, textAr, textEn)",
-        "paymentMethods": "object (visa, cod, cliq)",
+        "coupons": "array<CouponObject>",
+        "vipOrderThreshold": "number (default 4)",
+        "ads": "array<AdObject> (images stored in Firebase Storage)",
+        "ticker": "object",
+        "paymentMethods": "object",
         "deliveryFees": "map<cityName, number>",
-        "invoiceTemplateId": "number (1-25) or customExcelTemplate",
-        "aiAssistant": "object (whatsapp, qaList)",
-        "dailyReportsArchive": "array<ReportSnapshotObject>",
+        "invoiceTemplateId": "number or customExcelTemplate",
+        "aiAssistant": "object",
         "updatedAt": "ISO-8601 timestamp"
+      },
+      "subcollections": {
+        "products": {
+          "document_id": "{productId}",
+          "fields": "ProductObject (coverImage & extraImages stored as Firebase Storage URLs)"
+        },
+        "orders": {
+          "document_id": "{orderId}",
+          "fields": "OrderObject (paymentProof stored as Firebase Storage URL, couponCode, discountAmount)"
+        },
+        "users": {
+          "document_id": "{userId}",
+          "fields": "UserObject (passwordHash SHA-256 salted, no plaintext password)"
+        },
+        "coupons": {
+          "document_id": "{couponCode}",
+          "fields": {
+            "code": "string",
+            "type": "percent | fixed",
+            "value": "number",
+            "minOrder": "number",
+            "maxUses": "number",
+            "usedCount": "number",
+            "expiresAt": "ISO-8601 timestamp",
+            "active": "boolean"
+          }
+        }
       }
     },
     "subscription_requests": {
@@ -45,19 +66,9 @@
       "fields": {
         "requestId": "string",
         "storeId": "string",
-        "storeName": "string",
-        "planId": "string (silver | gold | pro)",
-        "planTitle": "string",
-        "priceJOD": "number",
-        "durationDays": "number",
-        "customerName": "string",
-        "customerEmail": "string",
-        "customerPhone": "string",
-        "paymentMethod": "string (cash | cliq)",
-        "proofImage": "string (base64 or URL)",
-        "status": "string (pending | approved | rejected)",
-        "rejectionReason": "string",
-        "createdAt": "ISO-8601 timestamp"
+        "planId": "string",
+        "status": "pending | approved | rejected",
+        "proofImage": "string (Firebase Storage URL)"
       }
     },
     "api_updates": {
@@ -65,24 +76,15 @@
       "fields": {
         "updateId": "string",
         "version": "string",
-        "targetStoreId": "string (ALL or specific storeId)",
-        "mandatory": "boolean",
-        "titleAr": "string",
-        "titleEn": "string",
-        "releaseNotesAr": "string",
-        "releaseNotesEn": "string",
-        "patchPayload": "object (uiThemeOverrides, extraPermissions, securityLevel, featureFlags)",
-        "createdAt": "ISO-8601 timestamp"
-      }
-    },
-    "portal_auth": {
-      "document_id": "credentials",
-      "fields": {
-        "licensingUser": "string",
-        "licensingPass": "string",
-        "updatesUser": "string",
-        "updatesPass": "string"
+        "targetStoreId": "string",
+        "mandatory": "boolean"
       }
     }
+  },
+  "storage_paths": {
+    "products": "stores/{storeId}/products/{productId}_{timestamp}.jpg",
+    "payment_proofs": "stores/{storeId}/proofs/{orderId}_{timestamp}.jpg",
+    "avatars": "stores/{storeId}/avatars/{userId}_{timestamp}.jpg",
+    "ads": "stores/{storeId}/ads/{adId}_{timestamp}.jpg"
   }
 }
