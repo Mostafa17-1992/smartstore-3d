@@ -14,6 +14,7 @@ const DASH_BUTTONS = [
   { id: "customers", icon: "👥", labelAr: "معلومات العملاء", labelEn: "Customers" },
   { id: "cat_countries", icon: "🌍", labelAr: "التصنيفات والدول", labelEn: "Categories & Countries" },
   { id: "users", icon: "🛡️", labelAr: "المستخدمون والصلاحيات", labelEn: "Users & Roles" },
+  { id: "my_profile", icon: "👤", labelAr: "ملفي", labelEn: "My Profile" },
   { id: "ticker", icon: "📰", labelAr: "الشريط الإخباري", labelEn: "News Ticker" },
   { id: "store_info", icon: "🏪", labelAr: "معلومات المتجر", labelEn: "Store Info" },
   { id: "reports", icon: "📊", labelAr: "التقارير ونهاية اليوم", labelEn: "Reports" },
@@ -83,7 +84,7 @@ function renderDashboard() {
   grid.innerHTML = DASH_BUTTONS.map(b => {
     const allowedBySub = valid || b.id === "buy_plan";
     let empBlocked = false;
-    if (isEmp && !perms.includes("all")) {
+    if (isEmp && !perms.includes("all") && b.id !== "my_profile") {
       empBlocked = !perms.includes(b.id);
     }
     const disabled = !allowedBySub || empBlocked;
@@ -381,7 +382,49 @@ function renderDashTabContent() {
         </div>
         <button class="btn3d btn-green" style="margin-top:10px;" onclick="addStaffUser()">➕ إضافة مستخدم</button>
         <table><thead><tr><th>الاسم</th><th>المستخدم</th><th>الفئة</th><th>إجراءات</th></tr></thead>
-        <tbody>${staff.map(u => `<tr><td>${u.name}</td><td>${u.username}</td><td>${u.role}</td><td style="display:flex;gap:5px;"><button class="btn3d btn-gold" style="padding:5px 9px;" onclick="editStaffUserModal('${u.id}')">✏️ تعديل والصلاحيات</button> <button class="btn3d btn-red" style="padding:5px 9px;" onclick="deleteUser('${u.id}')">🗑️ حذف</button></td></tr>`).join("")}</tbody></table>`;
+        <tbody>${staff.map(u => `<tr><td><div style="display:flex;align-items:center;gap:8px;"><img src="${getUserAvatarUrl(u, ACTIVE_STORE)}" style="width:28px;height:28px;border-radius:50%;object-fit:cover;" /><span style="cursor:pointer;" onclick="openPublicUserProfile('${escUserHtml(u.id)}')">${renderStyledUserName(u, ACTIVE_STORE)}</span></div></td><td>${u.username}</td><td>${u.role}</td><td style="display:flex;gap:5px;"><button class="btn3d btn-gold" style="padding:5px 9px;" onclick="editStaffUserModal('${u.id}')">✏️ تعديل والصلاحيات</button> <button class="btn3d btn-red" style="padding:5px 9px;" onclick="deleteUser('${u.id}')">🗑️ حذف</button></td></tr>`).join("")}</tbody></table>`;
+      break;
+    }
+    case "my_profile": {
+      const avUrl = getUserAvatarUrl(CURRENT_USER, ACTIVE_STORE);
+      const isGm = CURRENT_USER.role === "gm";
+      const isFem = isFemaleGender(CURRENT_USER.gender);
+      box.innerHTML = `
+        <h3 style="margin-top:0;color:var(--accent);">👤 ملفي الشخصي ومعلومات الحساب</h3>
+        <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-bottom:14px;padding:12px;background:#020617;border:1px solid #334155;border-radius:14px;">
+          <img id="myprof-avatar-preview" src="${avUrl}" style="width:76px;height:76px;border-radius:50%;object-fit:cover;border:2px solid var(--accent);" />
+          <div style="flex:1;min-width:200px;">
+            <div style="font-size:17px;margin-bottom:6px;">${renderStyledUserName(CURRENT_USER, ACTIVE_STORE)}</div>
+            <div style="font-size:12px;color:var(--muted);margin-bottom:8px;">${isGm ? "👑 المدير العام" : "🛡️ مشرف / موظف"} | ID: <strong style="font-family:monospace;color:var(--accent);">${escUserHtml(CURRENT_USER.id)}</strong></div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <label class="btn3d btn-blue" style="margin:0;padding:5px 10px;font-size:11px;cursor:pointer;">📷 تغيير الصورة الشخصية
+                <input type="file" id="myprof-avatar-file" accept="image/*" class="hidden" onchange="previewDashMyAvatar(this)" />
+              </label>
+              ${CURRENT_USER.avatar ? `<button class="btn3d btn-slate" style="padding:5px 10px;font-size:11px;" onclick="resetDashMyAvatar()">🔄 الصورة الافتراضية</button>` : ""}
+              <button class="btn3d btn-purple" style="padding:5px 10px;font-size:11px;" onclick="openPublicUserProfile('${escUserHtml(CURRENT_USER.id)}')">👁️ معاينة ملفي العام</button>
+            </div>
+          </div>
+        </div>
+        <div class="grid2">
+          <div>
+            <label>رقم المعرّف (ID) ${isGm ? '<span style="color:var(--gold);font-size:11px;">(متاح للتعديل للمدير العام)</span>' : '<span style="color:var(--muted);font-size:11px;">(للقراءة فقط — التعديل للمدير العام فقط)</span>'}</label>
+            <input id="myprof-id" value="${escUserHtml(CURRENT_USER.id)}" ${isGm ? "" : "readonly disabled style='opacity:0.65;cursor:not-allowed;'"} />
+            <label>الاسم الكامل</label><input id="myprof-name" value="${escUserHtml(CURRENT_USER.name || "")}" />
+            <label>اسم المستخدم للدخول</label><input id="myprof-user" value="${escUserHtml(CURRENT_USER.username || "")}" />
+            <label>كلمة المرور</label><input id="myprof-pass" type="text" value="${escUserHtml(CURRENT_USER.password || "")}" />
+          </div>
+          <div>
+            <label>البريد الإلكتروني</label><input id="myprof-email" value="${escUserHtml(CURRENT_USER.email || "")}" />
+            <label>رقم الموبايل</label><input id="myprof-phone" value="${escUserHtml(CURRENT_USER.phone || "")}" />
+            <label>العمر</label><input id="myprof-age" type="number" min="10" max="120" value="${escUserHtml(CURRENT_USER.age || "")}" placeholder="مثال: 28" />
+            <label>الجنس</label>
+            <select id="myprof-gender">
+              <option value="ذكر" ${!isFem ? "selected" : ""}>ذكر / Male</option>
+              <option value="أنثى" ${isFem ? "selected" : ""}>أنثى / Female</option>
+            </select>
+          </div>
+        </div>
+        <button class="btn3d btn-green" style="margin-top:12px;" onclick="saveDashMyProfile()">💾 حفظ تعديلات ملفي</button>`;
       break;
     }
     case "ticker": {
@@ -1095,9 +1138,28 @@ async function updateOrderDeliveryFee(oid, fee) {
   if (o) { o.deliveryFee = Number(fee || 0); await saveState(ACTIVE_STORE); }
 }
 
+function checkAndUpgradeVip(customerId) {
+  if (!customerId) return false;
+  const u = (ACTIVE_STORE.users || []).find(x => x.id === customerId);
+  if (!u || u.role !== "customer") return false;
+  const count = (ACTIVE_STORE.orders || []).filter(o => o.customerId === customerId && o.paymentConfirmed === true && o.status === "delivered").length;
+  if (count >= 4 && !u.isVip) {
+    u.isVip = true;
+    u.vipSince = new Date().toISOString();
+    return true;
+  }
+  return false;
+}
+
 async function confirmOrderDelivered(oid) {
   const o = ACTIVE_STORE.orders.find(x => x.id === oid);
-  if (o) { o.status = "delivered"; await saveState(ACTIVE_STORE); renderDashTabContent(); show3DAlert("تم التسليم", "تم نقل الطلب لقائمة كل الطلبات واحتسابه في تقارير المبيعات!", "success"); }
+  if (o) {
+    o.status = "delivered";
+    const upgraded = checkAndUpgradeVip(o.customerId);
+    await saveState(ACTIVE_STORE);
+    renderDashTabContent();
+    show3DAlert("تم التسليم", upgraded ? "تم تسليم الطلب وترقية العميل تلقائياً إلى VIP لإتمامه 4 طلبات مدفوعة ومستلمة! 🔥" : "تم نقل الطلب لقائمة كل الطلبات واحتسابه في تقارير المبيعات!", "success");
+  }
 }
 
 function previewOrderInvoice(oid) {
@@ -1930,10 +1992,11 @@ async function markOrderPaid(oid) {
   o.paidAt = new Date().toISOString();
   if (o.status === "pending" || o.status === "approved_delivery") o.status = "delivered";
   deductOrderStock(o);
+  const upgraded = checkAndUpgradeVip(o.customerId);
   await saveState(ACTIVE_STORE);
   if (typeof renderStoreProducts === "function") renderStoreProducts();
   renderDashTabContent();
-  show3DAlert("تم الدفع", "تم تأكيد الدفع، احتساب الطلب ضمن المبيعات، وطرح الكمية من المخزون.", "success");
+  show3DAlert("تم الدفع", upgraded ? "تم تأكيد الدفع وطرح المخزون، وترقية العميل تلقائياً إلى VIP لإتمامه 4 طلبات مدفوعة ومستلمة! 🔥" : "تم تأكيد الدفع، احتساب الطلب ضمن المبيعات، وطرح الكمية من المخزون.", "success");
 }
 
 async function cancelOrderAction(oid) {
@@ -2003,4 +2066,55 @@ async function decideRefundRequest(reqId, decision) {
   if (typeof renderStoreProducts === "function") renderStoreProducts();
   renderDashTabContent();
   show3DAlert("تم التنفيذ", decision === "approved" ? "تم تأكيد الإرجاع وإعادة المخزون." : "تم رفض وإلغاء طلب التعويض/الإرجاع.", "info");
+}
+
+
+async function previewDashMyAvatar(inp) {
+  const f = inp.files && inp.files[0];
+  if (!f) return;
+  const dataUrl = typeof compressImageFile === "function" ? await compressImageFile(f, 320, 0.8) : await readFileAsDataURL(f);
+  const imgEl = document.getElementById("myprof-avatar-preview");
+  if (imgEl) { imgEl.src = dataUrl; imgEl.dataset.pendingAvatar = dataUrl; }
+}
+
+async function resetDashMyAvatar() {
+  if (!CURRENT_USER) return;
+  CURRENT_USER.avatar = "";
+  await saveState(ACTIVE_STORE);
+  if (typeof renderHeader === "function") renderHeader();
+  renderDashTabContent();
+}
+
+async function saveDashMyProfile() {
+  if (!CURRENT_USER) return;
+  const isGm = CURRENT_USER.role === "gm";
+  const oldId = CURRENT_USER.id;
+  const newIdEl = document.getElementById("myprof-id");
+  const newId = newIdEl ? newIdEl.value.trim() : oldId;
+  if (isGm && newId && newId !== oldId) {
+    if ((ACTIVE_STORE.users || []).some(u => u.id === newId)) {
+      return show3DAlert("تنبيه", "رقم المعرّف (ID) مستخدم بالفعل!", "error");
+    }
+    CURRENT_USER.id = newId;
+  }
+  const newUsername = document.getElementById("myprof-user").value.trim();
+  if (newUsername && (ACTIVE_STORE.users || []).some(u => u.id !== CURRENT_USER.id && u.username === newUsername)) {
+    return show3DAlert("تنبيه", "اسم المستخدم مستخدم لحساب آخر!", "error");
+  }
+  const prevEl = document.getElementById("myprof-avatar-preview");
+  if (prevEl && prevEl.dataset.pendingAvatar) {
+    CURRENT_USER.avatar = prevEl.dataset.pendingAvatar;
+  }
+  CURRENT_USER.name = document.getElementById("myprof-name").value.trim() || CURRENT_USER.name;
+  CURRENT_USER.username = newUsername || CURRENT_USER.username;
+  const passVal = document.getElementById("myprof-pass").value;
+  if (passVal) CURRENT_USER.password = passVal;
+  CURRENT_USER.email = document.getElementById("myprof-email").value.trim();
+  CURRENT_USER.phone = document.getElementById("myprof-phone").value.trim();
+  CURRENT_USER.age = document.getElementById("myprof-age").value.trim();
+  CURRENT_USER.gender = document.getElementById("myprof-gender").value;
+  await saveState(ACTIVE_STORE);
+  if (typeof renderHeader === "function") renderHeader();
+  renderDashTabContent();
+  show3DAlert("تم الحفظ", "تم تحديث بيانات ملفك الشخصي بنجاح!", "success");
 }

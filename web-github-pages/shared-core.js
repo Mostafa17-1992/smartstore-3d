@@ -719,6 +719,8 @@ const I18N = {
     logout: "تسجيل خروج",
     dashboard: "لوحة التحكم",
     profile: "الملف التعريفي",
+    myProfile: "ملفي",
+    membersBtn: "الأعضاء",
     cart: "السلة",
     searchPlaceholder: "ابحث عن منتج...",
     allCategories: "كل التصنيفات",
@@ -769,6 +771,8 @@ const I18N = {
     logout: "Logout",
     dashboard: "Dashboard",
     profile: "My Profile",
+    myProfile: "My Profile",
+    membersBtn: "Members",
     cart: "Cart",
     searchPlaceholder: "Search products...",
     allCategories: "All Categories",
@@ -853,4 +857,64 @@ function translateSelectOptionsForLang(lang) {
     const map = lang === "en" ? CURR_OPT_EN : CURR_OPT_AR;
     Array.from(curSel.options).forEach(o => { if (map[o.value]) o.textContent = map[o.value]; });
   }
+}
+
+
+// ============================================================================
+// 11. VIP STATUS, DEFAULT ROLE/GENDER AVATARS & STYLED USER NAMES
+// ============================================================================
+function escUserHtml(s) {
+  return String(s == null ? "" : s)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function getCompletedPaidOrdersCount(userId, store) {
+  if (!userId) return 0;
+  const st = store || (typeof ACTIVE_STORE !== "undefined" ? ACTIVE_STORE : null);
+  const orders = (st && st.orders) ? st.orders : [];
+  return orders.filter(o => o.customerId === userId && o.paymentConfirmed === true && o.status === "delivered").length;
+}
+
+function isUserVip(user, store) {
+  if (!user) return false;
+  if (user.role === "gm" || user.role === "employee") return false;
+  if (user.isVip === true) return true;
+  return getCompletedPaidOrdersCount(user.id, store) >= 4;
+}
+
+function isFemaleGender(gender) {
+  const g = String(gender || "").trim().toLowerCase();
+  return g.includes("أنثى") || g.includes("انثى") || g.includes("female") || g === "f";
+}
+
+function getUserAvatarUrl(user, store) {
+  if (user && user.avatar) return user.avatar;
+  const fem = isFemaleGender(user ? user.gender : "");
+  const suffix = fem ? "female" : "male";
+  let prefix = "user";
+  if (user) {
+    if (user.role === "gm") prefix = "admin";
+    else if (user.role === "employee") prefix = "moderator";
+    else if (isUserVip(user, store)) prefix = "vip";
+  }
+  return `assets/avatars/${prefix}_${suffix}.png?v=20261211`;
+}
+
+function renderStyledUserName(user, store) {
+  if (!user) return "";
+  const safeName = escUserHtml(user.name || user.username || "");
+  if (user.role === "gm") {
+    return `<span class="gm-grad-name">${safeName}</span>`;
+  }
+  if (user.role === "employee") {
+    return `<span class="staff-grad-name">${safeName}</span>`;
+  }
+  if (isUserVip(user, store)) {
+    return `<span class="vip-name-wrap"><span class="vip-fire-name">${safeName}</span><span class="vip-sub-tag">Vip</span></span>`;
+  }
+  return `<span>${safeName}</span>`;
 }

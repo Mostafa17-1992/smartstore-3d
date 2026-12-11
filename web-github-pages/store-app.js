@@ -321,10 +321,9 @@ function renderHeader() {
   if (CURRENT_USER) {
     guestBar.classList.add("hidden");
     userBar.classList.remove("hidden");
-    const defaultAv = "https://ui-avatars.com/api/?background=0284c7&color=fff&name=" + encodeURIComponent(CURRENT_USER.name || CURRENT_USER.username);
-    document.getElementById("user-hdr-avatar").src = CURRENT_USER.avatar || defaultAv;
-    const roleLbl = CURRENT_LANG === "en" ? (CURRENT_USER.role === "gm" ? "General Manager" : CURRENT_USER.role === "employee" ? "Employee" : "Customer") : (CURRENT_USER.role === "gm" ? "المدير العام" : CURRENT_USER.role === "employee" ? "موظف" : "عميل");
-    document.getElementById("user-hdr-name").textContent = `${CURRENT_USER.name} (${roleLbl})`;
+    document.getElementById("user-hdr-avatar").src = getUserAvatarUrl(CURRENT_USER, ACTIVE_STORE);
+    const roleLbl = CURRENT_LANG === "en" ? (CURRENT_USER.role === "gm" ? "General Manager" : CURRENT_USER.role === "employee" ? "Supervisor" : (isUserVip(CURRENT_USER, ACTIVE_STORE) ? "VIP Customer" : "Customer")) : (CURRENT_USER.role === "gm" ? "المدير العام" : CURRENT_USER.role === "employee" ? "مشرف / موظف" : (isUserVip(CURRENT_USER, ACTIVE_STORE) ? "عميل VIP" : "عميل"));
+    document.getElementById("user-hdr-name").innerHTML = `${renderStyledUserName(CURRENT_USER, ACTIVE_STORE)} <small style="color:var(--muted);font-size:11px;">(${roleLbl})</small>`;
     document.getElementById("btn-open-dashboard").classList.toggle("hidden", CURRENT_USER.role === "customer");
     document.getElementById("btn-open-profile").classList.toggle("hidden", CURRENT_USER.role !== "customer");
     const rb = document.getElementById("gm-robot-bubble");
@@ -504,6 +503,7 @@ function openRegisterModal() {
           <select id="reg-city" class="reg-req"></select>
           <label>الجنس *</label>
           <select id="reg-gender" class="reg-req"><option value="ذكر">ذكر / Male</option><option value="أنثى">أنثى / Female</option></select>
+          <label>العمر (اختياري)</label><input id="reg-age" type="number" min="10" max="120" placeholder="مثال: 25" />
           <label>رقم الموبايل *</label><input id="reg-phone" class="reg-req" placeholder="9627..." />
           <label>فيسبوك (اختياري)</label><input id="reg-fb" />
           <label>انستقرام (اختياري)</label><input id="reg-ig" />
@@ -593,7 +593,7 @@ async function submitRegistration() {
 
   let avatarData = "";
   const file = document.getElementById("reg-avatar").files[0];
-  if (file) avatarData = await readFileAsDataURL(file);
+  if (file) avatarData = typeof compressImageFile === "function" ? await compressImageFile(file, 320, 0.8) : await readFileAsDataURL(file);
 
   const countryObj = ACTIVE_STORE.countries.find(c => c.code === document.getElementById("reg-country").value);
   const newUser = {
@@ -606,6 +606,8 @@ async function submitRegistration() {
     country: countryObj ? countryObj.nameAr : "الأردن",
     city: document.getElementById("reg-city").value,
     gender: document.getElementById("reg-gender").value,
+    age: document.getElementById("reg-age")?.value?.trim() || "",
+    createdAt: new Date().toISOString(),
     phone: document.getElementById("reg-phone").value.trim(),
     facebook: document.getElementById("reg-fb").value.trim(),
     instagram: document.getElementById("reg-ig").value.trim(),
@@ -763,11 +765,20 @@ function openProductDetail(pid) {
        </div>`
     : "";
 
-  const approvedRevs = (p.reviews || []).filter(r => r.approved).map(r => `
-    <div style="padding:8px;border-bottom:1px solid #1e293b;">
-      <strong>${r.userName}</strong> — <span style="color:var(--gold);">${"⭐".repeat(r.rating)}</span>
-      <p style="margin:4px 0 0;font-size:13px;color:#cbd5e1;">${r.comment}</p>
-    </div>`).join("") || `<p style="color:var(--muted);font-size:13px;">لا توجد تقييمات معتمدة بعد.</p>`;
+  const approvedRevs = (p.reviews || []).filter(r => r.approved).map(r => {
+    const revUser = (ACTIVE_STORE.users || []).find(u => u.id === r.userId) || { id: r.userId || "", name: r.userName, role: "customer" };
+    return `
+    <div style="padding:8px;border-bottom:1px solid #1e293b;display:flex;gap:10px;align-items:flex-start;">
+      <img src="${getUserAvatarUrl(revUser, ACTIVE_STORE)}" onclick="openPublicUserProfile('${escUserHtml(revUser.id)}')" style="width:34px;height:34px;border-radius:50%;object-fit:cover;cursor:pointer;border:1px solid var(--accent);" />
+      <div style="flex:1;">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <span onclick="openPublicUserProfile('${escUserHtml(revUser.id)}')" style="cursor:pointer;">${renderStyledUserName(revUser, ACTIVE_STORE)}</span>
+          <span style="color:var(--gold);">${"⭐".repeat(r.rating)}</span>
+        </div>
+        <p style="margin:4px 0 0;font-size:13px;color:#cbd5e1;">${escUserHtml(r.comment)}</p>
+      </div>
+    </div>`;
+  }).join("") || `<p style="color:var(--muted);font-size:13px;">لا توجد تقييمات معتمدة بعد.</p>`;
 
   const root = document.getElementById("app-modal-root");
   root.innerHTML = `
@@ -979,6 +990,11 @@ async function completeCheckout(subtotal, deliveryFee) {
 function openCustomerProfileModal() {
   if (!CURRENT_USER) return;
   const myOrders = ACTIVE_STORE.orders.filter(o => o.customerId === CURRENT_USER.id);
+  const completedCount = getCompletedPaidOrdersCount(CURRENT_USER.id, ACTIVE_STORE);
+  const vipActive = isUserVip(CURRENT_USER, ACTIVE_STORE);
+  const canEditId = vipActive || CURRENT_USER.role === "gm";
+  const avUrl = getUserAvatarUrl(CURRENT_USER, ACTIVE_STORE);
+  const isFem = isFemaleGender(CURRENT_USER.gender);
   const root = document.getElementById("app-modal-root");
   root.innerHTML = `
     <div class="modal-overlay"><div class="modal-box">
@@ -986,11 +1002,39 @@ function openCustomerProfileModal() {
         <h2 style="margin:0;color:var(--accent);">👤 الملف التعريفي وطلباتي</h2>
         <button class="btn3d btn-red" onclick="closeAppModal()">✖</button>
       </div>
+      <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-top:12px;padding:12px;background:#020617;border:1px solid #334155;border-radius:14px;">
+        <img id="prof-avatar-preview" src="${avUrl}" style="width:74px;height:74px;border-radius:50%;object-fit:cover;border:2px solid ${vipActive ? "#ff2e2e" : "var(--accent)"};" />
+        <div style="flex:1;min-width:200px;">
+          <div style="margin-bottom:6px;">${renderStyledUserName(CURRENT_USER, ACTIVE_STORE)}</div>
+          <div style="font-size:12px;color:var(--muted);margin-bottom:6px;">
+            ${vipActive ? "🔥 أنت عضو VIP مميز!" : `الطلبات المكتملة والمدفوعة: <strong>${completedCount} / 4</strong> للترقية إلى VIP`}
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+            <label class="btn3d btn-blue" style="margin:0;padding:5px 10px;font-size:11px;cursor:pointer;">📷 رفع صورة شخصية
+              <input type="file" id="prof-avatar-file" accept="image/*" class="hidden" onchange="previewCustomerAvatar(this)" />
+            </label>
+            ${CURRENT_USER.avatar ? `<button class="btn3d btn-slate" style="padding:5px 10px;font-size:11px;" onclick="resetCustomerAvatar()">🔄 الصورة الافتراضية</button>` : ""}
+            <button class="btn3d btn-purple" style="padding:5px 10px;font-size:11px;" onclick="openPublicUserProfile('${escUserHtml(CURRENT_USER.id)}')">👁️ معاينة ملفي العام</button>
+          </div>
+        </div>
+      </div>
       <div class="grid2" style="margin-top:12px;">
-        <div><label>الاسم</label><input id="prof-name" value="${CURRENT_USER.name}" /></div>
-        <div><label>الإيميل</label><input id="prof-email" value="${CURRENT_USER.email}" /></div>
-        <div><label>الهاتف</label><input id="prof-phone" value="${CURRENT_USER.phone}" /></div>
-        <div><label>المدينة</label><input id="prof-city" value="${CURRENT_USER.city}" /></div>
+        <div>
+          <label>رقم المعرّف (ID) ${canEditId ? '<span style="color:var(--gold);font-size:11px;">(متاح للتعديل لـ VIP)</span>' : '<span style="color:var(--muted);font-size:11px;">(للقراءة فقط — يتاح لـ VIP والمدير العام)</span>'}</label>
+          <input id="prof-id" value="${escUserHtml(CURRENT_USER.id)}" ${canEditId ? "" : "readonly disabled style='opacity:0.65;cursor:not-allowed;'"} />
+        </div>
+        <div><label>الاسم</label><input id="prof-name" value="${escUserHtml(CURRENT_USER.name || "")}" /></div>
+        <div><label>الإيميل</label><input id="prof-email" value="${escUserHtml(CURRENT_USER.email || "")}" /></div>
+        <div><label>الهاتف</label><input id="prof-phone" value="${escUserHtml(CURRENT_USER.phone || "")}" /></div>
+        <div><label>المدينة</label><input id="prof-city" value="${escUserHtml(CURRENT_USER.city || "")}" /></div>
+        <div><label>العمر</label><input id="prof-age" type="number" min="10" max="120" value="${escUserHtml(CURRENT_USER.age || "")}" placeholder="مثال: 25" /></div>
+        <div>
+          <label>الجنس</label>
+          <select id="prof-gender">
+            <option value="ذكر" ${!isFem ? "selected" : ""}>ذكر / Male</option>
+            <option value="أنثى" ${isFem ? "selected" : ""}>أنثى / Female</option>
+          </select>
+        </div>
       </div>
       <button class="btn3d btn-green" style="margin-top:12px;" onclick="saveCustomerProfile()">✏️ تعديل وحفظ البيانات</button>
       <hr style="border-color:#1e293b;margin:16px 0;">
@@ -1006,15 +1050,116 @@ function openCustomerProfileModal() {
     </div></div>`;
 }
 
+async function previewCustomerAvatar(inp) {
+  const f = inp.files && inp.files[0];
+  if (!f) return;
+  const dataUrl = typeof compressImageFile === "function" ? await compressImageFile(f, 320, 0.8) : await readFileAsDataURL(f);
+  const imgEl = document.getElementById("prof-avatar-preview");
+  if (imgEl) { imgEl.src = dataUrl; imgEl.dataset.pendingAvatar = dataUrl; }
+}
+
+async function resetCustomerAvatar() {
+  if (!CURRENT_USER) return;
+  CURRENT_USER.avatar = "";
+  await saveState(ACTIVE_STORE);
+  renderHeader();
+  openCustomerProfileModal();
+}
+
 async function saveCustomerProfile() {
+  const canEditId = isUserVip(CURRENT_USER, ACTIVE_STORE) || CURRENT_USER.role === "gm";
+  const oldId = CURRENT_USER.id;
+  const newIdEl = document.getElementById("prof-id");
+  const newId = newIdEl ? newIdEl.value.trim() : oldId;
+  if (canEditId && newId && newId !== oldId) {
+    if ((ACTIVE_STORE.users || []).some(u => u.id === newId)) {
+      return show3DAlert("تنبيه", "رقم المعرّف (ID) مستخدم بالفعل من حساب آخر!", "error");
+    }
+    CURRENT_USER.id = newId;
+    (ACTIVE_STORE.orders || []).forEach(o => { if (o.customerId === oldId) o.customerId = newId; });
+    (ACTIVE_STORE.products || []).forEach(p => (p.reviews || []).forEach(r => { if (r.userId === oldId) r.userId = newId; }));
+  }
+  const prevEl = document.getElementById("prof-avatar-preview");
+  if (prevEl && prevEl.dataset.pendingAvatar) {
+    CURRENT_USER.avatar = prevEl.dataset.pendingAvatar;
+  }
   CURRENT_USER.name = document.getElementById("prof-name").value.trim();
   CURRENT_USER.email = document.getElementById("prof-email").value.trim();
   CURRENT_USER.phone = document.getElementById("prof-phone").value.trim();
   CURRENT_USER.city = document.getElementById("prof-city").value.trim();
+  CURRENT_USER.age = document.getElementById("prof-age").value.trim();
+  CURRENT_USER.gender = document.getElementById("prof-gender").value;
   await saveState(ACTIVE_STORE);
   renderHeader();
   closeAppModal();
   show3DAlert("تم التحديث", "تم تعديل بيانات ملفك التعريفي بنجاح!", "success");
+}
+
+function openPublicUserProfile(userId) {
+  const u = (ACTIVE_STORE.users || []).find(x => x.id === userId);
+  if (!u) return show3DAlert("غير موجود", "لم يتم العثور على بيانات هذا العضو.", "warning");
+  const avUrl = getUserAvatarUrl(u, ACTIVE_STORE);
+  const regDate = u.createdAt ? new Date(u.createdAt).toLocaleDateString(CURRENT_LANG === "ar" ? "ar-JO" : "en-US") : (CURRENT_LANG === "ar" ? "غير محدد" : "Not specified");
+  const ageVal = u.age ? escUserHtml(u.age) : (CURRENT_LANG === "ar" ? "غير محدد" : "Not specified");
+  const genderVal = u.gender ? escUserHtml(u.gender) : (CURRENT_LANG === "ar" ? "غير محدد" : "Not specified");
+  const roleBadge = u.role === "gm"
+    ? (CURRENT_LANG === "ar" ? "المدير العام" : "General Manager")
+    : u.role === "employee"
+      ? (CURRENT_LANG === "ar" ? "مشرف / موظف" : "Supervisor / Staff")
+      : (isUserVip(u, ACTIVE_STORE) ? "VIP" : (CURRENT_LANG === "ar" ? "عضو" : "Member"));
+
+  const root = document.getElementById("app-modal-root");
+  root.innerHTML = `
+    <div class="modal-overlay"><div class="modal-box" style="max-width:460px;text-align:center;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <h3 style="margin:0;color:var(--accent);">🪪 الملف الشخصي العام</h3>
+        <button class="btn3d btn-red" style="padding:5px 10px;" onclick="closeAppModal()">✖</button>
+      </div>
+      <img src="${avUrl}" style="width:110px;height:110px;border-radius:50%;object-fit:cover;border:3px solid ${isUserVip(u, ACTIVE_STORE) ? "#ff2e2e" : "var(--accent)"};box-shadow:0 8px 25px rgba(0,0,0,0.5);" />
+      <div style="margin-top:12px;font-size:20px;">${renderStyledUserName(u, ACTIVE_STORE)}</div>
+      <div style="margin-top:4px;"><span class="badge badge-ok">${roleBadge}</span></div>
+      <div style="margin-top:16px;text-align:${CURRENT_LANG==="ar"?"right":"left"};background:#020617;border:1px solid #334155;border-radius:14px;padding:14px;display:grid;gap:8px;font-size:13px;">
+        <div style="display:flex;justify-content:space-between;"><span>🆔 رقم ID:</span><strong style="font-family:monospace;color:var(--accent);">${escUserHtml(u.id)}</strong></div>
+        <div style="display:flex;justify-content:space-between;"><span>📅 تاريخ التسجيل:</span><strong>${regDate}</strong></div>
+        <div style="display:flex;justify-content:space-between;"><span>🎂 العمر:</span><strong>${ageVal}</strong></div>
+        <div style="display:flex;justify-content:space-between;"><span>⚧️ الجنس:</span><strong>${genderVal}</strong></div>
+      </div>
+      <p style="font-size:11px;color:var(--muted);margin-top:10px;">🔒 حفاظاً على الخصوصية، لا يتم عرض البريد الإلكتروني أو رقم الهاتف أو أي وسائل تواصل.</p>
+    </div></div>`;
+}
+
+function openMembersDirectoryModal() {
+  const root = document.getElementById("app-modal-root");
+  root.innerHTML = `
+    <div class="modal-overlay"><div class="modal-box" style="max-width:620px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <h3 style="margin:0;color:var(--accent);">👥 تصفح الأعضاء والحسابات</h3>
+        <button class="btn3d btn-red" style="padding:5px 10px;" onclick="closeAppModal()">✖</button>
+      </div>
+      <input id="members-search-inp" placeholder="ابحث بالاسم أو رقم ID..." style="margin-top:10px;" oninput="renderMembersDirectoryList()" />
+      <div id="members-dir-list" style="margin-top:12px;max-height:380px;overflow-y:auto;display:grid;gap:8px;"></div>
+    </div></div>`;
+  renderMembersDirectoryList();
+}
+
+function renderMembersDirectoryList() {
+  const q = (document.getElementById("members-search-inp")?.value || "").trim().toLowerCase();
+  const list = (ACTIVE_STORE.users || []).filter(u =>
+    !q || (u.name || "").toLowerCase().includes(q) || (u.id || "").toLowerCase().includes(q)
+  );
+  const box = document.getElementById("members-dir-list");
+  if (!box) return;
+  box.innerHTML = list.map(u => `
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px;background:#020617;border:1px solid #334155;border-radius:12px;">
+      <div style="display:flex;align-items:center;gap:10px;">
+        <img src="${getUserAvatarUrl(u, ACTIVE_STORE)}" style="width:42px;height:42px;border-radius:50%;object-fit:cover;border:1px solid var(--accent);" />
+        <div>
+          <div>${renderStyledUserName(u, ACTIVE_STORE)}</div>
+          <small style="color:var(--muted);font-family:monospace;">ID: ${escUserHtml(u.id)}</small>
+        </div>
+      </div>
+      <button class="btn3d btn-blue" style="padding:5px 10px;font-size:11px;" onclick="openPublicUserProfile('${escUserHtml(u.id)}')">👁️ عرض الملف</button>
+    </div>`).join("") || '<p style="color:var(--muted);text-align:center;">لا توجد نتائج مطابقة.</p>';
 }
 
 function openTrackOrderModal() {
