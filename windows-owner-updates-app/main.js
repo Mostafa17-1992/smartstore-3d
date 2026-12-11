@@ -13,7 +13,9 @@ function createWindow() {
       contextIsolation: true
     }
   });
-  win.loadURL(PORTAL_URL);
+  win.webContents.session.clearCache().then(() => {
+    win.loadURL(PORTAL_URL + (PORTAL_URL.includes("?") ? "&" : "?") + "_t=" + Date.now());
+  });
   win.webContents.setWindowOpenHandler(({ url }) => {
     shell.openExternal(url);
     return { action: "deny" };
