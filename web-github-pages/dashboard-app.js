@@ -1048,8 +1048,36 @@ function renderDashTabContent() {
     case "my_ads": {
       const aq = (document.getElementById("ad-search-q")?.value || "").toLowerCase();
       const ads = (ACTIVE_STORE.ads || []).filter(a => !aq || a.id.toLowerCase().includes(aq) || a.clientName.toLowerCase().includes(aq) || a.title.toLowerCase().includes(aq));
+      const pCfg = typeof getDefaultPromoAdConfig === "function" ? getDefaultPromoAdConfig() : (ACTIVE_STORE.defaultPromoAd || { enabled: true, showTop: true, showBottom: true, whatsapp: "962787774183", email: "moshaxana@gmail.com" });
       box.innerHTML = `
         <h3 style="margin-top:0;color:var(--accent);">📢 إعلاناتي وتقارير الأرباح</h3>
+        <div class="glass3d" style="margin-bottom:16px;border:1px solid rgba(56,189,248,0.45);background:rgba(15,23,42,0.55);">
+          <h4 style="margin-top:0;color:var(--gold);">🎬 الإعلان الترويجي الافتراضي (عرض تقديمي متحرك أعلى وأسفل المتجر)</h4>
+          <div style="display:flex;gap:14px;flex-wrap:wrap;margin-bottom:10px;">
+            <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" id="promo-en" ${pCfg.enabled?"checked":""} style="width:auto;" /> تفعيل الإعلان الافتراضي</label>
+            <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" id="promo-top" ${pCfg.showTop?"checked":""} style="width:auto;" /> عرض أعلى المتجر</label>
+            <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" id="promo-bot" ${pCfg.showBottom?"checked":""} style="width:auto;" /> عرض أسفل المتجر</label>
+          </div>
+          <div class="grid2">
+            <div>
+              <label>الشريحة 1 (العنوان)</label><input id="promo-s1t" value="${pCfg.slide1Title||""}" />
+              <label>الشريحة 1 (الوصف)</label><input id="promo-s1s" value="${pCfg.slide1Sub||""}" />
+              <label>الشريحة 2 (العنوان)</label><input id="promo-s2t" value="${pCfg.slide2Title||""}" />
+              <label>الشريحة 2 (الوصف)</label><input id="promo-s2s" value="${pCfg.slide2Sub||""}" />
+            </div>
+            <div>
+              <label>الشريحة 3 (العنوان)</label><input id="promo-s3t" value="${pCfg.slide3Title||""}" />
+              <label>الشريحة 3 (الوصف)</label><input id="promo-s3s" value="${pCfg.slide3Sub||""}" />
+              <label>واتس اب التواصل</label><input id="promo-wa" value="${pCfg.whatsapp||"962787774183"}" />
+              <label>البريد الإلكتروني</label><input id="promo-email" value="${pCfg.email||"moshaxana@gmail.com"}" />
+            </div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">
+            <button class="btn3d btn-blue" onclick="saveDefaultPromoAdSettings()">💾 حفظ إعدادات الإعلان الافتراضي</button>
+            <button class="btn3d btn-slate" onclick="resetDefaultPromoAdSettings()">🔄 استعادة النص الافتراضي</button>
+          </div>
+        </div>
+        <h4 style="margin-top:0;color:var(--accent);">➕ إضافة إعلان مخصص (يحل محل الافتراضي في الموضع المختار)</h4>
         <div class="grid2">
           <div><input id="ad-client" placeholder="اسم العميل" /><input id="ad-title" placeholder="عنوان الإعلان" /><input id="ad-url" placeholder="رابط التوجيه https://..." /><input id="ad-price" type="number" placeholder="قيمة الإعلان (د.أ)" /></div>
           <div><select id="ad-pos"><option value="top">أعلى المتجر</option><option value="bottom">أسفل المتجر</option></select><select id="ad-paid"><option value="1">مدفوع</option><option value="0">غير مدفوع</option></select><input id="ad-w" type="number" value="120" placeholder="العرض px" /><input id="ad-h" type="number" value="70" placeholder="الارتفاع px" /><label>صورة الإعلان</label><input type="file" id="ad-img" accept="image/*" /></div>
@@ -1057,8 +1085,8 @@ function renderDashTabContent() {
         <button class="btn3d btn-green" style="margin-top:10px;" onclick="addNewAd()">➕ نشر الإعلان</button>
         <h4 style="margin-top:16px;">أرباح وفواتير الإعلانات</h4>
         <input id="ad-search-q" placeholder="ابحث برقم الإعلان أو اسم العميل أو العنوان..." value="${aq}" oninput="renderDashTabContent()" style="max-width:340px;" />
-        <table><thead><tr><th>العميل</th><th>الإعلان</th><th>القيمة</th><th>الحالة</th><th>طباعة</th></tr></thead>
-        <tbody>${ads.map(a=>`<tr><td>${a.clientName}</td><td>${a.title}</td><td>${a.price} د.أ</td><td>${a.paid?"✅ مدفوع":"❌ غير مدفوع"}</td><td style="display:flex;gap:5px;">${!a.paid?`<button class="btn3d btn-green" style="padding:4px 9px;" onclick="markAdPaid('${a.id}')">✅ تم الدفع</button>`:""}<button class="btn3d btn-blue" style="padding:4px 9px;" onclick="printAdInvoice('${a.id}')">🖨️ طباعة / PDF</button></td></tr>`).join("")}</tbody></table>`;
+        <table><thead><tr><th>العميل</th><th>الإعلان</th><th>القيمة</th><th>الحالة</th><th>إجراءات</th></tr></thead>
+        <tbody>${ads.map(a=>`<tr><td>${a.clientName}</td><td>${a.title}</td><td>${a.price} د.أ</td><td>${a.paid?"✅ مدفوع":"❌ غير مدفوع"}</td><td style="display:flex;gap:5px;flex-wrap:wrap;">${!a.paid?`<button class="btn3d btn-green" style="padding:4px 9px;" onclick="markAdPaid('${a.id}')">✅ تم الدفع</button>`:""}<button class="btn3d btn-blue" style="padding:4px 9px;" onclick="printAdInvoice('${a.id}')">🖨️ طباعة / PDF</button><button class="btn3d btn-red" style="padding:4px 9px;" onclick="deleteCustomAd('${a.id}')">🗑️ حذف</button></td></tr>`).join("")}</tbody></table>`;
       break;
     }
   }
@@ -2289,6 +2317,42 @@ function printWaOrder(id) {
   printHTMLWindow(buildInvoiceHTML(ACTIVE_STORE, buildWaTempOrder(o), "A4"));
 }
 
+
+async function saveDefaultPromoAdSettings() {
+  ACTIVE_STORE.defaultPromoAd = {
+    enabled: document.getElementById("promo-en")?.checked !== false,
+    showTop: document.getElementById("promo-top")?.checked !== false,
+    showBottom: document.getElementById("promo-bot")?.checked !== false,
+    slide1Title: (document.getElementById("promo-s1t")?.value || "").trim(),
+    slide1Sub: (document.getElementById("promo-s1s")?.value || "").trim(),
+    slide2Title: (document.getElementById("promo-s2t")?.value || "").trim(),
+    slide2Sub: (document.getElementById("promo-s2s")?.value || "").trim(),
+    slide3Title: (document.getElementById("promo-s3t")?.value || "").trim(),
+    slide3Sub: (document.getElementById("promo-s3s")?.value || "").trim(),
+    whatsapp: (document.getElementById("promo-wa")?.value || "").trim(),
+    email: (document.getElementById("promo-email")?.value || "").trim()
+  };
+  await saveState(ACTIVE_STORE);
+  if (typeof renderAds === "function") renderAds();
+  show3DAlert("تم الحفظ", "تم حفظ إعدادات الإعلان الترويجي الافتراضي بنجاح!", "success");
+}
+
+async function resetDefaultPromoAdSettings() {
+  delete ACTIVE_STORE.defaultPromoAd;
+  await saveState(ACTIVE_STORE);
+  if (typeof renderAds === "function") renderAds();
+  renderDashTabContent();
+  show3DAlert("تمت الاستعادة", "تمت استعادة الإعلان الترويجي الافتراضي بنجاح!", "success");
+}
+
+async function deleteCustomAd(adId) {
+  ACTIVE_STORE.ads = (ACTIVE_STORE.ads || []).filter(a => a.id !== adId);
+  await saveState(ACTIVE_STORE);
+  if (typeof renderAds === "function") renderAds();
+  renderDashTabContent();
+  show3DAlert("تم الحذف", "تم حذف الإعلان المخصص بنجاح!", "success");
+}
+
 async function refreshActiveStoreFromCloud() {
   try {
     const fresh = await loadState(ACTIVE_STORE.storeId);
@@ -2299,6 +2363,8 @@ async function refreshActiveStoreFromCloud() {
         if (matched) CURRENT_USER = matched;
       }
       renderDashTabContent();
+      if (typeof renderStoreAppDownloadStrip === 'function') renderStoreAppDownloadStrip();
+      if (typeof renderAds === 'function') renderAds();
     }
   } catch (e) { console.warn("Cloud refresh error:", e); }
 }

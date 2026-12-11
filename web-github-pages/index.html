@@ -206,9 +206,117 @@
       50% { background-position: 100% 50%; }
       100% { background-position: 0% 50%; }
     }
+
+    /* Store boot loader to prevent flashing another store before requested store loads */
+    #store-boot-loader {
+      position: fixed; inset: 0; z-index: 99999;
+      background: rgba(10, 15, 30, 0.96);
+      backdrop-filter: blur(12px);
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+      transition: opacity 0.22s ease, visibility 0.22s ease;
+    }
+    #store-boot-loader.boot-done { opacity: 0; visibility: hidden; pointer-events: none; }
+    .boot-spinner {
+      width: 48px; height: 48px; border-radius: 50%;
+      border: 4px solid rgba(56, 189, 248, 0.2);
+      border-top-color: #38bdf8;
+      animation: spin3dBoot 0.8s linear infinite;
+    }
+    @keyframes spin3dBoot { to { transform: rotate(360deg); } }
+
+    /* Animated Presentation Promo Ad */
+    .promo-ad-shell {
+      position: relative; width: 100%; overflow: hidden; border-radius: 16px;
+      background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 50%, #0c4a6e 100%);
+      border: 2px solid rgba(56, 189, 248, 0.55);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45), inset 0 0 24px rgba(56, 189, 248, 0.12);
+      padding: 12px 16px;
+      display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;
+      color: #f8fafc;
+    }
+    .promo-ad-glow {
+      position: absolute; width: 190px; height: 190px; border-radius: 50%;
+      background: radial-gradient(circle, rgba(56, 189, 248, 0.28), transparent 70%);
+      top: -60px; inset-inline-end: -40px; pointer-events: none;
+      animation: promoOrbFloat 5s ease-in-out infinite alternate;
+    }
+    @keyframes promoOrbFloat {
+      0% { transform: translate(0, 0) scale(1); }
+      100% { transform: translate(-24px, 18px) scale(1.18); }
+    }
+    .promo-slides-stage {
+      flex: 1; min-width: 240px; position: relative; min-height: 64px;
+      display: flex; align-items: center; z-index: 2;
+    }
+    .promo-slide-item {
+      display: none; width: 100%; align-items: center; gap: 12px;
+      animation: promoSlideIn 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    .promo-slide-item.active { display: flex; }
+    @keyframes promoSlideIn {
+      0% { opacity: 0; transform: translateY(10px) scale(0.98); }
+      100% { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .promo-slide-icon {
+      width: 48px; height: 48px; border-radius: 14px; flex-shrink: 0;
+      display: flex; align-items: center; justify-content: center; font-size: 24px;
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.25), rgba(168, 85, 247, 0.28));
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      box-shadow: 0 6px 14px rgba(0, 0, 0, 0.3);
+      animation: promoIconPulse 2.4s ease-in-out infinite;
+    }
+    @keyframes promoIconPulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.08); }
+    }
+    .promo-slide-title {
+      font-size: 15px; font-weight: 900; color: #fde047; line-height: 1.35; margin-bottom: 2px;
+    }
+    .promo-slide-sub {
+      font-size: 12.5px; color: #e2e8f0; line-height: 1.45; font-weight: 600;
+    }
+    .promo-cta-bar {
+      display: flex; align-items: center; gap: 8px; flex-wrap: wrap; z-index: 2;
+    }
+    .promo-cta-pill {
+      display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px;
+      border-radius: 999px; font-size: 12px; font-weight: 800; text-decoration: none !important;
+      color: #ffffff !important; transition: transform 0.2s ease, box-shadow 0.2s ease;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+    }
+    .promo-cta-pill:hover { transform: translateY(-2px); box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45); }
+    .promo-cta-wa { background: linear-gradient(135deg, #16a34a, #15803d); border: 1px solid #4ade80; }
+    .promo-cta-mail { background: linear-gradient(135deg, #2563eb, #4f46e5); border: 1px solid #93c5fd; }
+    .promo-dots-row {
+      display: flex; gap: 5px; align-items: center; margin-top: 4px;
+    }
+    .promo-dot {
+      width: 7px; height: 7px; border-radius: 999px; background: rgba(255,255,255,0.3);
+      cursor: pointer; transition: all 0.25s ease; border: none; padding: 0;
+    }
+    .promo-dot.active { width: 20px; background: #38bdf8; }
+    .promo-progress-track {
+      position: absolute; bottom: 0; left: 0; right: 0; height: 3px; background: rgba(255,255,255,0.1);
+    }
+    .promo-progress-fill {
+      height: 100%; width: 0%; background: linear-gradient(90deg, #38bdf8, #a855f7, #facc15);
+      transition: width 3.4s linear;
+    }
+    @media (max-width: 640px) {
+      .promo-ad-shell { padding: 10px 12px; gap: 10px; }
+      .promo-slide-icon { width: 40px; height: 40px; font-size: 20px; }
+      .promo-slide-title { font-size: 13.5px; }
+      .promo-slide-sub { font-size: 11.5px; }
+      .promo-cta-bar { width: 100%; justify-content: flex-start; }
+      .promo-cta-pill { font-size: 11px; padding: 6px 10px; }
+    }
   </style>
 </head>
 <body>
+<div id="store-boot-loader">
+  <div class="boot-spinner"></div>
+  <div style="color:#38bdf8;font-weight:800;font-size:14px;font-family:Cairo,sans-serif;">⏳ جاري تحميل المتجر...</div>
+</div>
 
 <div class="container">
   <!-- News Ticker -->
@@ -218,7 +326,7 @@
 
   <!-- Top Ad Space -->
   <div id="ads-top-slot" class="ad-banner-box">
-    <span style="color:var(--muted);font-size:13px;">📢 <span data-i18n="adTopText">مساحة إعلانية متاحة (أعلى المتجر) — تواصل معنا لحجز إعلانك</span></span>
+    
   </div>
 
   <!-- Top Header & Login Bar (Licensing & Updates buttons intentionally hidden from storefront) -->
@@ -226,8 +334,8 @@
     <div style="display:flex;align-items:center;gap:12px;">
       <img id="hdr-logo" src="" class="hidden" style="width:52px;height:52px;border-radius:14px;object-fit:cover;border:2px solid var(--accent);" />
       <div>
-        <h1 id="hdr-store-name" style="margin:0;font-size:20px;color:var(--accent);">المتجر الذكي</h1>
-        <small id="hdr-store-id" style="color:var(--muted);font-family:Orbitron,monospace;">Store ID: ST-1001</small>
+        <h1 id="hdr-store-name" style="margin:0;font-size:20px;color:var(--accent);">...</h1>
+        <small id="hdr-store-id" style="color:var(--muted);font-family:Orbitron,monospace;"></small>
       </div>
     </div>
 

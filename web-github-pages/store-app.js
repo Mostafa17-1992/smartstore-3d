@@ -6,13 +6,20 @@ let CURRENT_USER = null;
 let CURRENT_LANG = localStorage.getItem(STORAGE_KEYS.LANG) || "ar";
 let CART = [];
 
+function hideStoreBootLoader() {
+  const loader = document.getElementById("store-boot-loader");
+  if (loader) loader.classList.add("boot-done");
+}
+
 window.addEventListener("DOMContentLoaded", async () => {
   initFirebase();
-  await fetchLiveExchangeRates();
+  fetchLiveExchangeRates().then(() => { try { if (ACTIVE_STORE) renderStoreProducts(); } catch (e) {} }).catch(() => {});
   const params = new URLSearchParams(window.location.search);
   const requestedStoreId = params.get("store") || localStorage.getItem(STORAGE_KEYS.ACTIVE_STORE) || "ST-1001";
   localStorage.setItem(STORAGE_KEYS.ACTIVE_STORE, requestedStoreId);
-  ACTIVE_STORE = await loadState(requestedStoreId);
+  try {
+    ACTIVE_STORE = await loadState(requestedStoreId);
+  } catch (e) { console.warn(e); }
 
   try { applyCustomUiPatch(); } catch (e) { console.warn(e); }
   try {
@@ -37,6 +44,7 @@ window.addEventListener("DOMContentLoaded", async () => {
   try { renderStoreProducts(); } catch (e) { console.error(e); }
   try { checkApiUpdatesForStore(); } catch (e) {}
   try { checkAutoDailyReportArchive(); } catch (e) {}
+  hideStoreBootLoader();
 
   // Live orange discount countdown updater
   setInterval(updateDiscountCountdowns, 1000);
@@ -64,6 +72,7 @@ function changeLang(lang) {
   renderTicker();
   renderCategoriesFilter();
   renderStoreProducts();
+  if (typeof renderAds === "function") renderAds();
   if (typeof renderFooterContacts === "function") renderFooterContacts();
   if (typeof renderStoreAppDownloadStrip === "function") renderStoreAppDownloadStrip();
   if (!document.getElementById("dashboard-view").classList.contains("hidden")) {
@@ -1357,9 +1366,96 @@ function renderTicker() {
   txt.style.fontFamily = `'${tk.font || "Cairo"}', sans-serif`;
 }
 
+function getDefaultPromoAdConfig() {
+  const saved = (ACTIVE_STORE && ACTIVE_STORE.defaultPromoAd) || {};
+  return {
+    enabled: saved.enabled !== false,
+    showTop: saved.showTop !== false,
+    showBottom: saved.showBottom !== false,
+    whatsapp: saved.whatsapp || "962787774183",
+    email: saved.email || "moshaxana@gmail.com",
+    slide1Title: saved.slide1Title || "تعبت من مشاكل الاوردرات!!",
+    slide1Sub: saved.slide1Sub || "فوضى الطلبات والتأخير بتضيع عليك زباينك؟",
+    slide2Title: saved.slide2Title || "كيف توصل لزباينك؟؟ شغلك كله مخربط؟!!",
+    slide2Sub: saved.slide2Sub || "كل طلب بمكان وما عندك نظام واضح يجمع شغلك؟",
+    slide3Title: saved.slide3Title || "بدك فريق مبيعات ومحاسبين ومنسقيين عشان يساعدك؟",
+    slide3Sub: saved.slide3Sub || "كل هاد موجود بالمتجر الذكي (SmartStore 3D)!",
+    slide4Title: saved.slide4Title || "بتقدر تتواصل معنا لمزيد من التفاصيل",
+    slide4Sub: saved.slide4Sub || "ابدأ متجرك الاحترافي الآن — إدارة شاملة وذكية 24/7"
+  };
+}
+
+function buildDefaultPromoAdHTML(slotKey) {
+  const cfg = getDefaultPromoAdConfig();
+  const isEn = CURRENT_LANG === "en";
+  const slides = isEn ? [
+    { icon: "😫", title: "Tired of order problems?!", sub: "Order chaos and delays costing you customers?" },
+    { icon: "🎯", title: "How to reach your customers?! Everything disorganized?!", sub: "Need a clear system to organize every step from order to delivery?" },
+    { icon: "🚀", title: "Want a sales, accounting & coordination team to help you?", sub: "All of this is built into SmartStore 3D!" },
+    { icon: "✨", title: "Contact us now for more details", sub: `WhatsApp: ${cfg.whatsapp} • Email: ${cfg.email}` }
+  ] : [
+    { icon: "😫", title: cfg.slide1Title, sub: cfg.slide1Sub },
+    { icon: "🎯", title: cfg.slide2Title, sub: cfg.slide2Sub },
+    { icon: "🚀", title: cfg.slide3Title, sub: cfg.slide3Sub },
+    { icon: "✨", title: cfg.slide4Title, sub: cfg.slide4Sub }
+  ];
+  const waNum = String(cfg.whatsapp || "962787774183").replace(/[^0-9]/g, "");
+  return `
+    <div class="promo-ad-shell" data-promo-slot="${slotKey}">
+      <div class="promo-ad-glow"></div>
+      <div class="promo-slides-stage">
+        ${slides.map((s, idx) => `
+          <div class="promo-slide-item ${idx === 0 ? "active" : ""}" data-slide-idx="${idx}">
+            <div class="promo-slide-icon">${s.icon}</div>
+            <div style="flex:1;min-width:0;">
+              <div class="promo-slide-title">${s.title}</div>
+              <div class="promo-slide-sub">${s.sub}</div>
+              <div class="promo-dots-row">
+                ${slides.map((_, d) => `<button type="button" class="promo-dot ${d === idx ? "active" : ""}" onclick="event.stopPropagation();setPromoAdSlide(${d})"></button>`).join("")}
+              </div>
+            </div>
+          </div>
+        `).join("")}
+      </div>
+      <div class="promo-cta-bar">
+        <a href="https://wa.me/${waNum}" target="_blank" rel="noopener" class="promo-cta-pill promo-cta-wa">💬 <span>${isEn ? "WhatsApp" : "واتس اب"}: ${cfg.whatsapp}</span></a>
+        <a href="mailto:${cfg.email}" class="promo-cta-pill promo-cta-mail">✉️ <span>${cfg.email}</span></a>
+      </div>
+      <div class="promo-progress-track"><div class="promo-progress-fill"></div></div>
+    </div>`;
+}
+
+let __PROMO_AD_IDX = 0;
+function setPromoAdSlide(idx) {
+  __PROMO_AD_IDX = idx % 4;
+  document.querySelectorAll(".promo-ad-shell").forEach(shell => {
+    shell.querySelectorAll(".promo-slide-item").forEach((el, i) => el.classList.toggle("active", i === __PROMO_AD_IDX));
+    const fill = shell.querySelector(".promo-progress-fill");
+    if (fill) {
+      fill.style.transition = "none";
+      fill.style.width = "0%";
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          fill.style.transition = "width 3.4s linear";
+          fill.style.width = "100%";
+        });
+      });
+    }
+  });
+}
+
+function startPromoAdSlideshow() {
+  if (window.__PROMO_AD_TIMER) clearInterval(window.__PROMO_AD_TIMER);
+  setPromoAdSlide(0);
+  window.__PROMO_AD_TIMER = setInterval(() => {
+    setPromoAdSlide((__PROMO_AD_IDX + 1) % 4);
+  }, 3500);
+}
+
 function renderAds() {
   const topSlot = document.getElementById("ads-top-slot");
   const botSlot = document.getElementById("ads-bottom-slot");
+  if (!topSlot || !botSlot || !ACTIVE_STORE) return;
   const now = new Date();
   const activeAds = (ACTIVE_STORE.ads || []).filter(a => !a.endDate || new Date(a.endDate) >= now);
   const makeCard = (a) => `
@@ -1369,8 +1465,23 @@ function renderAds() {
     </div>`;
   const topList = activeAds.filter(a => a.position === "top");
   const botList = activeAds.filter(a => a.position === "bottom");
-  topSlot.innerHTML = topList.length ? topList.map(makeCard).join("") : `<span style="color:var(--muted);font-size:13px;">📢 مساحة إعلانية متاحة (أعلى المتجر) — تواصل معنا لحجز إعلانك</span>`;
-  botSlot.innerHTML = botList.length ? botList.map(makeCard).join("") : `<span style="color:var(--muted);font-size:13px;">📢 مساحة إعلانية متاحة (أسفل المتجر) — تواصل معنا لحجز إعلانك</span>`;
+  const promoCfg = getDefaultPromoAdConfig();
+
+  topSlot.innerHTML = topList.length
+    ? topList.map(makeCard).join("")
+    : (promoCfg.enabled && promoCfg.showTop
+        ? buildDefaultPromoAdHTML("top")
+        : `<span style="color:var(--muted);font-size:13px;">📢 مساحة إعلانية متاحة (أعلى المتجر) — تواصل معنا لحجز إعلانك</span>`);
+
+  botSlot.innerHTML = botList.length
+    ? botList.map(makeCard).join("")
+    : (promoCfg.enabled && promoCfg.showBottom
+        ? buildDefaultPromoAdHTML("bottom")
+        : `<span style="color:var(--muted);font-size:13px;">📢 مساحة إعلانية متاحة (أسفل المتجر) — تواصل معنا لحجز إعلانك</span>`);
+
+  if ((!topList.length && promoCfg.enabled && promoCfg.showTop) || (!botList.length && promoCfg.enabled && promoCfg.showBottom)) {
+    startPromoAdSlideshow();
+  }
 }
 
 function openAdRedirect(adId) {
@@ -3386,10 +3497,9 @@ function isNativeStoreApp() {
     const ua = navigator.userAgent || "";
     const p = new URLSearchParams(window.location.search);
     if (p.get("app") === "1" || p.get("native") === "1" || ["android", "ios", "windows"].includes((p.get("platform") || "").toLowerCase())) return true;
-    if (ua.includes("Electron") || typeof window.process !== "undefined" || window.__SMARTSTORE_APP__) return true;
-    if (/; wv\)/i.test(ua) || ua.includes("SmartStoreApp")) return true;
-    if (window.navigator.standalone === true || /(iPhone|iPod|iPad).*AppleWebKit(?!.*Safari)/i.test(ua)) return true;
-    if (window.Android || window.ReactNativeWebView || (window.webkit && window.webkit.messageHandlers)) return true;
+    if (ua.includes("Electron") || ua.includes("SmartStoreApp") || window.__SMARTSTORE_APP__ === true) return true;
+    if (window.Android || window.ReactNativeWebView) return true;
+    if (window.navigator.standalone === true) return true;
   } catch (e) {}
   return false;
 }
