@@ -18,6 +18,7 @@ const DASH_BUTTONS = [
   { id: "my_profile", icon: "👤", labelAr: "ملفي", labelEn: "My Profile" },
   { id: "ticker", icon: "📰", labelAr: "الشريط الإخباري", labelEn: "News Ticker" },
   { id: "store_info", icon: "🏪", labelAr: "معلومات المتجر", labelEn: "Store Info" },
+  { id: "app_links", icon: "📲", labelAr: "روابط التطبيقات", labelEn: "App Links" },
   { id: "reports", icon: "📊", labelAr: "التقارير ونهاية اليوم", labelEn: "Reports" },
   { id: "purchases_inv", icon: "📥", labelAr: "المشتريات والمخزون", labelEn: "Purchases & Stock" },
   { id: "database", icon: "💾", labelAr: "قاعدة البيانات (.ssdb)", labelEn: "Database" },
@@ -90,7 +91,7 @@ function renderDashboard() {
       empBlocked = !perms.includes(b.id);
     }
     const disabled = !allowedBySub || empBlocked;
-    return `<button class="dash-btn ${ACTIVE_DASH_TAB===b.id?"active":""}" ${disabled?"disabled":""} onclick="ACTIVE_DASH_TAB='${b.id}';renderDashboard();if(['whatsapp_order_mgmt','pending_orders','all_orders','review_approvals'].includes('${b.id}'))refreshActiveStoreFromCloud();setTimeout(()=>{const tc=document.getElementById('dash-tab-content');if(tc)tc.scrollIntoView({behavior:'smooth',block:'start'});},40);">
+    return `<button class="dash-btn ${ACTIVE_DASH_TAB===b.id?"active":""}" ${disabled?"disabled":""} onclick="window.__DASH_SCROLL_PENDING=true;ACTIVE_DASH_TAB='${b.id}';renderDashboard();if(['whatsapp_order_mgmt','pending_orders','all_orders','review_approvals'].includes('${b.id}'))refreshActiveStoreFromCloud();">
       <span class="dash-icon">${b.icon}</span>
       <span style="font-size:12px;font-weight:700;">${CURRENT_LANG==="ar"?b.labelAr:b.labelEn}</span>
     </button>`;
@@ -559,10 +560,10 @@ function renderDashTabContent() {
         const cur = cl[key] || {};
         const val = cur.url !== undefined ? cur.url : (defVal || "");
         const en = cur.url !== undefined ? (cur.enabled !== false) : !!defVal;
-        return `<div style="padding:8px;background:#020617;border:1px solid #334155;border-radius:10px;">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
-            <strong style="font-size:12px;">${label}</strong>
-            <label style="display:inline-flex;align-items:center;gap:4px;margin:0;font-size:11px;cursor:pointer;">
+        return `<div style="padding:10px;background:var(--card);color:var(--text);border:1.5px solid var(--accent);border-radius:12px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;color:var(--text);">
+            <strong style="font-size:12px;color:var(--accent);">${label}</strong>
+            <label style="display:inline-flex;align-items:center;gap:4px;margin:0;font-size:11px;cursor:pointer;color:var(--text);">
               <input type="checkbox" id="cl-en-${key}" style="width:auto;margin:0;" ${en?"checked":""} /> تفعيل
             </label>
           </div>
@@ -600,6 +601,28 @@ function renderDashTabContent() {
           ${cRow("telegram", "✈️ تلجرام (Telegram)", "", "https://t.me/...")}
         </div>
         <button class="btn3d btn-green" style="margin-top:14px;" onclick="saveStoreInfo()">💾 حفظ معلومات المتجر والتواصل</button>`;
+      break;
+    }
+    case "app_links": {
+      const links = ACTIVE_STORE.appLinks || {};
+      box.innerHTML = `
+        <h3 style="margin-top:0;color:var(--accent);">📲 روابط التطبيقات (تظهر في المتصفح فقط)</h3>
+        <p style="font-size:13px;color:var(--muted);">أدخل الروابط المباشرة لتحميل تطبيق المتجر لكل منصة. تظهر الأزرار كأيقونات في واجهة المتجر عند فتحه من المتصفح، وتختفي تلقائياً داخل التطبيقات.</p>
+        <div style="display:grid;gap:12px;max-width:640px;">
+          <div style="padding:12px;background:var(--card);border:1.5px solid var(--accent);border-radius:12px;">
+            <label style="margin-top:0;color:var(--accent);">🪟 رابط تطبيق ويندوز (Windows EXE / Setup)</label>
+            <input id="al-win" value="${escUserHtml(links.windows || "")}" placeholder="https://..." style="direction:ltr;text-align:left;" />
+          </div>
+          <div style="padding:12px;background:var(--card);border:1.5px solid var(--green);border-radius:12px;">
+            <label style="margin-top:0;color:var(--green);">🤖 رابط تطبيق أندرويد (Android APK)</label>
+            <input id="al-and" value="${escUserHtml(links.android || "")}" placeholder="https://..." style="direction:ltr;text-align:left;" />
+          </div>
+          <div style="padding:12px;background:var(--card);border:1.5px solid var(--purple);border-radius:12px;">
+            <label style="margin-top:0;color:var(--purple);">🍎 رابط تطبيق آيفون (iPhone IPA / App Store)</label>
+            <input id="al-ios" value="${escUserHtml(links.ios || "")}" placeholder="https://..." style="direction:ltr;text-align:left;" />
+          </div>
+        </div>
+        <button class="btn3d btn-green" style="margin-top:14px;" onclick="saveAppLinksFromDash()">💾 حفظ روابط التطبيقات</button>`;
       break;
     }
     case "reports": {
@@ -1248,6 +1271,10 @@ async function saveEditedCustomer(cid) {
   }
   closeAppModal();
   renderDashTabContent();
+  if (window.__DASH_SCROLL_PENDING) {
+    window.__DASH_SCROLL_PENDING = false;
+    if (typeof smartAutoScrollTo === "function") smartAutoScrollTo("dash-tab-content");
+  }
 }
 
 function editStaffUserModal(uid) {
@@ -2692,4 +2719,16 @@ function filterAllOrdersDashTable() {
       ${(o.status !== "cancelled" && o.status !== "refunded") ? `<button class="btn3d btn-red" style="padding:4px 8px;font-size:11px;" onclick="cancelOrderAction('${o.id}')">❌ ملغي</button>` : ""}
     </td></tr>`;
   }).join("") || '<tr><td colspan="5">لا توجد طلبات مطابقة</td></tr>';
+}
+
+
+async function saveAppLinksFromDash() {
+  ACTIVE_STORE.appLinks = {
+    windows: (document.getElementById("al-win")?.value || "").trim(),
+    android: (document.getElementById("al-and")?.value || "").trim(),
+    ios: (document.getElementById("al-ios")?.value || "").trim()
+  };
+  await saveState(ACTIVE_STORE);
+  if (typeof renderStoreAppDownloadStrip === "function") renderStoreAppDownloadStrip();
+  show3DAlert("تم الحفظ", "تم حفظ روابط التطبيقات وتحديث أيقونات التحميل في المتصفح!", "success");
 }

@@ -1138,3 +1138,17 @@ function setupSmartSearchDropdown(inputEl, getItemsFn, onSelectFn) {
   inputEl.addEventListener("blur", () => setTimeout(() => { menu.style.display = "none"; }, 160));
   window.addEventListener("scroll", () => { if (menu.style.display === "block") positionMenu(); }, true);
 }
+
+function smartAutoScrollTo(target) {
+  const el = typeof target === "string" ? document.getElementById(target) : target;
+  if (!el) return;
+  const doScroll = () => {
+    const rect = el.getBoundingClientRect();
+    const top = rect.top + window.scrollY - 12;
+    window.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+  };
+  requestAnimationFrame(() => {
+    doScroll();
+    setTimeout(doScroll, 80);
+  });
+}

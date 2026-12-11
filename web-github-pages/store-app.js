@@ -73,6 +73,11 @@ function changeLang(lang) {
 }
 
 const EN_PHRASE_MAP = [
+  ["أزرار التواصل والسوشال ميديا (أسفل المتجر — تفعيل / تعطيل)", "Contact & Social Media Buttons (Store Footer — Enable / Disable)"],
+  ["حفظ معلومات المتجر والتواصل", "Save Store Info & Contacts"],
+  ["روابط تحميل التطبيقات", "App Download Links"],
+  ["حفظ روابط التطبيقات", "Save App Links"],
+  ["روابط التطبيقات", "App Links"],
   ["حفاظاً على الخصوصية، لا يتم عرض البريد الإلكتروني أو رقم الهاتف أو أي وسائل تواصل.", "For privacy, email addresses, phone numbers, and contact methods are never displayed."],
   ["تخصيص الصلاحيات يدوياً لهذا المستخدم (تجاوز الصلاحيات الافتراضية للفئة)", "Manually customize permissions for this user (override category defaults)"],
   ["تنطبق هذه الصلاحيات تلقائياً على جميع المستخدمين ضمن الفئة المختارة، ما لم يقم المدير العام بتخصيص صلاحيات مستخدم معين يدوياً.", "These permissions apply automatically to all users in the selected category unless manually overridden by the GM."],
@@ -2513,22 +2518,50 @@ function handleDirectPlatformDownload(platform) {
   }
 }
 
+function isNativeStoreApp() {
+  try {
+    const ua = navigator.userAgent || "";
+    const p = new URLSearchParams(window.location.search);
+    if (p.get("app") === "1" || p.get("native") === "1" || ["android", "ios", "windows"].includes((p.get("platform") || "").toLowerCase())) return true;
+    if (ua.includes("Electron") || typeof window.process !== "undefined" || window.__SMARTSTORE_APP__) return true;
+    if (/; wv\)/i.test(ua) || ua.includes("SmartStoreApp")) return true;
+    if (window.navigator.standalone === true || /(iPhone|iPod|iPad).*AppleWebKit(?!.*Safari)/i.test(ua)) return true;
+    if (window.Android || window.ReactNativeWebView || (window.webkit && window.webkit.messageHandlers)) return true;
+  } catch (e) {}
+  return false;
+}
+
 function renderStoreAppDownloadStrip() {
+  const hdrGrp = document.getElementById("hdr-app-download-group");
   const box = document.getElementById("footer-app-downloads");
-  if (!box || !ACTIVE_STORE) return;
+  if (!ACTIVE_STORE) return;
+  if (isNativeStoreApp()) {
+    if (hdrGrp) { hdrGrp.innerHTML = ""; hdrGrp.style.display = "none"; }
+    if (box) { box.innerHTML = ""; box.style.display = "none"; }
+    return;
+  }
   const links = getStoreAppLinks();
-  const makeBtn = (plat, svg, label, bg) => {
+  const makeIconBtn = (plat, iconHtml, title, bg) => {
     const url = links[plat];
+    const st = `background:${bg};width:40px;height:40px;padding:4px;border-radius:11px;display:inline-flex;align-items:center;justify-content:center;text-decoration:none;`;
     if (url) {
-      return `<a href="${url}" target="_blank" rel="noopener" download class="btn3d" style="background:${bg};text-decoration:none;padding:9px 15px;font-size:13px;">${svg}<span>${label}</span></a>`;
+      return `<a href="${url}" target="_blank" rel="noopener" download title="${title}" class="btn3d" style="${st}">${iconHtml}</a>`;
     }
-    return `<button type="button" onclick="handleDirectPlatformDownload('${plat}')" class="btn3d" style="background:${bg};padding:9px 15px;font-size:13px;">${svg}<span>${label}</span></button>`;
+    return `<button type="button" onclick="handleDirectPlatformDownload('${plat}')" title="${title}" class="btn3d" style="${st}">${iconHtml}</button>`;
   };
-  box.innerHTML =
-    `<span style="font-weight:700;color:var(--accent);font-size:13px;">${t("downloadAppTitle")}:</span>` +
-    makeBtn("ios", PLATFORM_SVGS.apple, t("downloadIos"), "linear-gradient(135deg,#1e293b,#0f172a)") +
-    makeBtn("android", PLATFORM_SVGS.android, t("downloadAndroid"), "linear-gradient(135deg,#16a34a,#15803d)") +
-    makeBtn("windows", PLATFORM_SVGS.windows, t("downloadWindows"), "linear-gradient(135deg,#0284c7,#1d4ed8)");
+  const iconsHtml =
+    makeIconBtn("windows", PLATFORM_SVGS.windows, t("downloadWindows"), "linear-gradient(135deg,#0284c7,#1d4ed8)") +
+    makeIconBtn("android", PLATFORM_SVGS.android, t("downloadAndroid"), "linear-gradient(135deg,#16a34a,#15803d)") +
+    makeIconBtn("ios", PLATFORM_SVGS.apple, t("downloadIos"), "linear-gradient(135deg,#1e293b,#0f172a)");
+
+  if (hdrGrp) {
+    hdrGrp.style.display = "inline-flex";
+    hdrGrp.innerHTML = iconsHtml;
+  }
+  if (box) {
+    box.style.display = "flex";
+    box.innerHTML = iconsHtml;
+  }
 }
 
 function openAppModal(innerHtml, maxWidth = "560px") {
