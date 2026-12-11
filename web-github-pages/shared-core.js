@@ -598,6 +598,26 @@ const INVOICE_TEMPLATES = Array.from({ length: 26 }, (_, i) => ({
   accent: ["#0284c7","#7c3aed","#059669","#d97706","#dc2626","#0f172a","#be185d","#0d9488"][i % 8]
 }));
 
+function getQrCodeUrl(data, size = 110) {
+  return `https://api.qrserver.com/v1/create-qr-code/?size=${size}x${size}&data=${encodeURIComponent(String(data || ""))}`;
+}
+
+function buildBarcode1DSvg(text) {
+  const s = String(text || "0000");
+  let x = 4;
+  let bars = "";
+  for (let i = 0; i < s.length; i++) {
+    const code = s.charCodeAt(i);
+    for (let b = 0; b < 6; b++) {
+      const w = ((code >> b) & 1) ? 3 : 1.5;
+      if (b % 2 === 0) bars += `<rect x="${x}" y="2" width="${w}" height="32" fill="#0f172a"/>`;
+      x += w + 1.5;
+    }
+    x += 2;
+  }
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${Math.max(120, Math.ceil(x + 4))}" height="48" viewBox="0 0 ${Math.max(120, Math.ceil(x + 4))} 48" style="background:#fff;padding:2px;border-radius:4px;">${bars}<text x="50%" y="45" font-family="monospace" font-size="10" text-anchor="middle" fill="#0f172a">${s}</text></svg>`;
+}
+
 function buildInvoiceHTML(store, order, paperSize = "A4") {
   const tpl = INVOICE_TEMPLATES[(store.invoiceTemplateId || 1) - 1] || INVOICE_TEMPLATES[0];
   const isThermal = paperSize === "80mm";
@@ -605,6 +625,8 @@ function buildInvoiceHTML(store, order, paperSize = "A4") {
   const delivery = Number(order.deliveryFee || 0);
   const subtotal = Number(order.subtotal || 0);
   const total = subtotal + delivery;
+  const pmCode = String(order.paymentMethod || "cod").toUpperCase();
+  const pmLabel = order.paymentMethodName || pmCode;
   const isCancelled = order.status === "cancelled";
   const isRefunded = order.status === "refunded";
   const isCodUnpaid = order.paymentMethod === "cod" && !order.paymentConfirmed;
@@ -613,17 +635,19 @@ function buildInvoiceHTML(store, order, paperSize = "A4") {
     : isRefunded
     ? `<div style="background:#f3e8ff;color:#6b21a8;padding:8px;border-radius:6px;font-weight:bold;margin:8px 0;text-align:center;">↩️ طلب مرجع (Refunded)</div>`
     : order.paymentConfirmed
-    ? `<div style="background:#dcfce7;color:#166534;padding:8px;border-radius:6px;font-weight:bold;margin:8px 0;text-align:center;">✅ القيمة مدفوعة — تم الدفع عن طريق ${order.paymentMethod.toUpperCase()}</div>`
+    ? `<div style="background:#dcfce7;color:#166534;padding:8px;border-radius:6px;font-weight:bold;margin:8px 0;text-align:center;">✅ مدفوع — طريقة الدفع: ${pmLabel}</div>`
     : isCodUnpaid
     ? `<div style="background:#fef3c7;color:#92400e;padding:8px;border-radius:6px;font-weight:bold;margin:8px 0;text-align:center;">💵 غير مدفوع — الدفع عند الاستلام (COD)</div>`
-    : `<div style="background:#fef3c7;color:#92400e;padding:8px;border-radius:6px;font-weight:bold;margin:8px 0;text-align:center;">⏳ بانتظار تأكيد الدفع (${order.paymentMethod.toUpperCase()})</div>`;
+    : `<div style="background:#fef3c7;color:#92400e;padding:8px;border-radius:6px;font-weight:bold;margin:8px 0;text-align:center;">💵 غير مدفوع — طريقة الدفع: ${pmLabel}</div>`;
 
+  const qrSize = isThermal ? 76 : 96;
+  const qrUrl = getQrCodeUrl(order.id, qrSize);
   const rows = (order.items || []).map((it, idx) => `
     <tr>
       <td style="padding:6px;border-bottom:1px solid #e2e8f0;">${idx + 1}</td>
       <td style="padding:6px;border-bottom:1px solid #e2e8f0;">${it.nameAr} ${it.variant ? `(${it.variant})` : ""}</td>
       <td style="padding:6px;border-bottom:1px solid #e2e8f0;">${it.qty}</td>
-      <td style="padding:6px;border-bottom:1px solid #e2e8f0;">${(it.price * it.qty).toFixed(2)} JOD</td>
+      <td style="padding:6px;border-bottom:1px solid #e2e8f0;">${(Number(it.price || 0) * Number(it.qty || 1)).toFixed(2)} JOD</td>
     </tr>
   `).join("");
 
@@ -631,34 +655,40 @@ function buildInvoiceHTML(store, order, paperSize = "A4") {
   <style>
     @page { size: ${isThermal ? "80mm auto" : "A4"}; margin: ${isThermal ? "4mm" : "12mm"}; }
     body { font-family: 'Cairo', Arial, sans-serif; width: ${widthCss}; margin: 0 auto; color: #0f172a; font-size: ${isThermal ? "11px" : "13px"}; }
-    .hdr { border-bottom: 3px solid ${tpl.accent}; padding-bottom: 10px; display: flex; justify-content: space-between; align-items: center; }
+    .hdr { border-bottom: 3px solid ${tpl.accent}; padding-bottom: 10px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
     table { width: 100%; border-collapse: collapse; margin-top: 10px; }
     th { background: ${tpl.accent}; color: #fff; padding: 7px; text-align: right; }
-    .tot { margin-top: 12px; border-top: 2px solid #cbd5e1; padding-top: 8px; }
+    .tot { margin-top: 12px; border-top: 2px solid #cbd5e1; padding-top: 8px; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
   </style></head><body>
     <div class="hdr">
       <div>
         ${store.logo ? `<img src="${store.logo}" style="max-height:55px;margin-bottom:4px;"><br>` : ""}
         <strong style="font-size:16px;color:${tpl.accent};">${store.nameAr}</strong><br>
-        <small>Store ID: ${store.storeId} | ${store.phone}</small>
+        <small>Store ID: ${store.storeId} | ${store.phone || ""}</small>
       </div>
       <div style="text-align:left;">
         <strong>فاتورة رقم: ${order.id}</strong><br>
-        <small>التتبع: ${order.trackingNumber}</small><br>
-        <small>${new Date(order.createdAt).toLocaleString("ar-JO")}</small>
+        <small>التتبع: ${order.trackingNumber || order.id}</small><br>
+        <small>${new Date(order.createdAt || Date.now()).toLocaleString("ar-JO")}</small>
       </div>
     </div>
-    <p><strong>العميل:</strong> ${order.customerName} | <strong>الهاتف:</strong> ${order.customerPhone}<br>
-    <strong>العنوان:</strong> ${order.country} - ${order.city}</p>
+    <p><strong>العميل:</strong> ${order.customerName} | <strong>الهاتف:</strong> ${order.customerPhone || "-"}<br>
+    <strong>العنوان:</strong> ${order.country || ""} ${order.city ? "- " + order.city : ""}</p>
     ${paidNote}
     <table>
       <thead><tr><th>#</th><th>المنتج</th><th>الكمية</th><th>الإجمالي</th></tr></thead>
       <tbody>${rows}</tbody>
     </table>
     <div class="tot">
-      <div>المجموع الفرعي: <strong>${subtotal.toFixed(2)} JOD</strong></div>
-      <div>قيمة التوصيل: <strong>${delivery.toFixed(2)} JOD</strong></div>
-      <div style="font-size:16px;color:${tpl.accent};margin-top:4px;">المجموع الكلي: <strong>${total.toFixed(2)} JOD</strong></div>
+      <div>
+        <div>المجموع الفرعي: <strong>${subtotal.toFixed(2)} JOD</strong></div>
+        <div>قيمة التوصيل: <strong>${delivery.toFixed(2)} JOD</strong></div>
+        <div style="font-size:16px;color:${tpl.accent};margin-top:4px;">المجموع الكلي: <strong>${total.toFixed(2)} JOD</strong></div>
+      </div>
+      <div style="text-align:center;">
+        <img src="${qrUrl}" alt="QR ${order.id}" width="${qrSize}" height="${qrSize}" style="border:1px solid #cbd5e1;border-radius:6px;padding:2px;background:#fff;" /><br>
+        <small style="font-family:monospace;font-size:10px;">QR: ${order.id}</small>
+      </div>
     </div>
     <p style="margin-top:14px;font-size:11px;color:#475569;border-top:1px dashed #cbd5e1;padding-top:6px;">${store.invoiceNotes || ""}<br>حقوق الطباعة والنشر محفوظة للمهندس مصطفى الفحماوي | 962787774183</p>
   </body></html>`;
@@ -700,12 +730,22 @@ function buildReportHTML(store, title, summaryRowsHtml, tableHtml, paperSize = "
 }
 
 function printHTMLWindow(htmlContent) {
-  const win = window.open("", "_blank", "width=850,height=700");
-  if (!win) return;
+  const win = window.open("", "_blank", "width=900,height=740");
+  if (!win) {
+    if (typeof show3DAlert === "function") show3DAlert("تنبيه", "يرجى السماح للنوافذ المنبثقة (Pop-ups) في المتصفح لإتمام الطباعة أو حفظ PDF.", "warning");
+    return;
+  }
   win.document.open();
   win.document.write(htmlContent);
   win.document.close();
-  setTimeout(() => { win.focus(); win.print(); }, 400);
+  let printed = false;
+  const triggerPrint = () => {
+    if (printed) return;
+    printed = true;
+    try { win.focus(); win.print(); } catch (e) { console.warn(e); }
+  };
+  win.onload = () => setTimeout(triggerPrint, 250);
+  setTimeout(triggerPrint, 900);
 }
 
 // ============================================================================

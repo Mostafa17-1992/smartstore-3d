@@ -341,6 +341,7 @@ function renderHeader() {
     const nb = document.getElementById("btn-store-notifications");
     if (nb) nb.classList.add("hidden");
   }
+  if (typeof applyAiAssistantVisibility === "function") applyAiAssistantVisibility();
 }
 
 function renderTicker() {
@@ -922,13 +923,15 @@ function openCartModal() {
       <p style="margin-top:12px;">المجموع الفرعي (${selectedItems.length} منتجات محددة): <strong>${formatPrice(subtotal, CURRENT_LANG)}</strong> | التوصيل (${CART_SELECTED_CITY}): <strong>${formatPrice(deliveryFee, CURRENT_LANG)}</strong><br>
       <span style="font-size:18px;color:var(--green);">الإجمالي الكلي: <strong>${formatPrice(subtotal + deliveryFee, CURRENT_LANG)}</strong></span></p>
       <label>طريقة الدفع (للطلب عبر الموقع):</label>
-      <select id="chk-pay" onchange="document.getElementById('chk-cliq-box').classList.toggle('hidden', this.value!=='cliq')">
-        ${pm.cod ? `<option value="cod">💵 الدفع عند الاستلام</option>` : ""}
-        ${pm.visa ? `<option value="visa">💳 بطاقة Visa</option>` : ""}
-        ${pm.cliq ? `<option value="cliq">📱 كليك | Cliq</option>` : ""}
+      <select id="chk-pay" onchange="const opt=this.options[this.selectedIndex];document.getElementById('chk-cliq-box').classList.toggle('hidden', opt?.dataset?.proof!=='1')">
+        ${(pm.list && pm.list.length ? pm.list.filter(m => m.enabled) : [
+          ...(pm.cod ? [{ id: "cod", nameAr: "💵 الدفع عند الاستلام", nameEn: "Cash on Delivery", requireProof: false }] : []),
+          ...(pm.visa ? [{ id: "visa", nameAr: "💳 بطاقة Visa", nameEn: "Visa Card", requireProof: false }] : []),
+          ...(pm.cliq ? [{ id: "cliq", nameAr: "📱 كليك | Cliq", nameEn: "Cliq", requireProof: true }] : [])
+        ]).map(m => `<option value="${m.id}" data-proof="${m.requireProof ? '1' : '0'}">${CURRENT_LANG === "ar" ? m.nameAr : (m.nameEn || m.nameAr)}</option>`).join("")}
       </select>
-      <div id="chk-cliq-box" class="hidden" style="margin-top:10px;padding:10px;background:#020617;border-radius:12px;">
-        <label style="margin-top:0;">رفع صورة إثبات الدفع (إجباري لـ Cliq):</label>
+      <div id="chk-cliq-box" class="${((pm.list && pm.list.filter(m=>m.enabled)[0]?.requireProof) ? "" : "hidden")}" style="margin-top:10px;padding:10px;background:#020617;border-radius:12px;">
+        <label style="margin-top:0;">رفع صورة إثبات الدفع:</label>
         <input type="file" id="chk-cliq-proof" accept="image/*" />
       </div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px;">
@@ -947,13 +950,17 @@ async function completeCheckout(subtotal, deliveryFee) {
     openRegisterModal();
     return;
   }
-  const payMethod = document.getElementById("chk-pay").value;
+  const paySel = document.getElementById("chk-pay");
+  const payMethod = paySel.value;
+  const pmObj = (ACTIVE_STORE.paymentMethods?.list || []).find(m => m.id === payMethod);
+  const needsProof = pmObj ? !!pmObj.requireProof : (payMethod === "cliq");
   let proofImg = "";
-  if (payMethod === "cliq") {
+  if (needsProof) {
     const f = document.getElementById("chk-cliq-proof").files[0];
-    if (!f) return show3DAlert("إثبات الدفع مطلوب", "يرجى رفع صورة إثبات الدفع لطريقة كليك (Cliq).", "warning");
+    if (!f) return show3DAlert("إثبات الدفع مطلوب", "يرجى رفع صورة إثبات الدفع لطريقة الدفع المختارة.", "warning");
     proofImg = await readFileAsDataURL(f);
   }
+  const isPaidByDefault = pmObj ? (pmObj.defaultPaid === "paid") : false;
   const city = document.getElementById("chk-city")?.value || CART_SELECTED_CITY || CURRENT_USER.city;
   const ord = {
     id: "ORD-" + Math.floor(100000 + Math.random() * 900000),
@@ -967,8 +974,9 @@ async function completeCheckout(subtotal, deliveryFee) {
     subtotal,
     deliveryFee,
     paymentMethod: payMethod,
+    paymentMethodName: pmObj ? (CURRENT_LANG === "ar" ? pmObj.nameAr : (pmObj.nameEn || pmObj.nameAr)) : payMethod.toUpperCase(),
     paymentProof: proofImg,
-    paymentConfirmed: false,
+    paymentConfirmed: isPaidByDefault,
     stockDeducted: false,
     status: "pending",
     rejectedBy: "",
@@ -1232,6 +1240,7 @@ function startAiVoiceInput(mode) {
 }
 
 function toggleAiChat() {
+  if (ACTIVE_STORE?.aiAssistant?.enabled === false) return;
   const w = document.getElementById("ai-chat-win");
   w.classList.toggle("hidden");
   const msgs = document.getElementById("ai-chat-messages");
@@ -2299,6 +2308,23 @@ function renderStoreAppDownloadStrip() {
     makeBtn("ios", PLATFORM_SVGS.apple, t("downloadIos"), "linear-gradient(135deg,#1e293b,#0f172a)") +
     makeBtn("android", PLATFORM_SVGS.android, t("downloadAndroid"), "linear-gradient(135deg,#16a34a,#15803d)") +
     makeBtn("windows", PLATFORM_SVGS.windows, t("downloadWindows"), "linear-gradient(135deg,#0284c7,#1d4ed8)");
+}
+
+function openAppModal(innerHtml, maxWidth = "560px") {
+  const root = document.getElementById("app-modal-root");
+  if (!root) return;
+  root.innerHTML = `<div class="modal-overlay" onclick="if(event.target===this)closeAppModal()"><div class="modal-box" style="max-width:${maxWidth};"><div style="display:flex;justify-content:flex-end;margin-bottom:4px;"><button class="btn3d btn-red" style="padding:4px 10px;font-size:12px;" onclick="closeAppModal()">✖</button></div>${innerHtml}</div></div>`;
+}
+
+function applyAiAssistantVisibility() {
+  const aiEnabled = ACTIVE_STORE?.aiAssistant?.enabled !== false;
+  document.querySelectorAll(".ai-bubble").forEach(b => {
+    if (b.id !== "gm-robot-bubble") {
+      b.style.display = aiEnabled ? "" : "none";
+    }
+  });
+  const w = document.getElementById("ai-chat-win");
+  if (w && !aiEnabled) w.classList.add("hidden");
 }
 
 function openAppDownloadModal() {

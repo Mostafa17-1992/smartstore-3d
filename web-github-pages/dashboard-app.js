@@ -25,6 +25,7 @@ const DASH_BUTTONS = [
   { id: "payment_methods", icon: "💳", labelAr: "طرق الدفع", labelEn: "Payment Methods" },
   { id: "delivery", icon: "🗺️", labelAr: "التوصيل والمدن", labelEn: "Delivery Fees" },
   { id: "invoices", icon: "🖨️", labelAr: "الفواتير والنماذج (25+)", labelEn: "Invoices" },
+  { id: "barcode_gen", icon: "🏁", labelAr: "إنشاء باركود", labelEn: "Barcode Generator" },
   { id: "ai_assistant", icon: "🤖", labelAr: "المساعد الذكي", labelEn: "AI Assistant" },
   { id: "review_approvals", icon: "⭐", labelAr: "التقييمات", labelEn: "Reviews" },
   { id: "whatsapp_orders", icon: WA_ICON_SVG, labelAr: "طلب عن طريق WhatsApp", labelEn: "WhatsApp Settings" },
@@ -213,7 +214,7 @@ function renderDashTabContent() {
               <button class="btn3d btn-blue" style="padding:4px 8px;font-size:11px;" onclick="printOrderInvoice('${o.id}','A4')">🖨️ طباعة</button>
               <button class="btn3d btn-purple" style="padding:4px 8px;font-size:11px;" onclick="printOrderInvoice('${o.id}','A4')">📄 PDF</button>
               ${!o.paymentConfirmed ? `<button class="btn3d btn-green" style="padding:4px 8px;font-size:11px;" onclick="markOrderPaid('${o.id}')">✅ تم الدفع</button>` : ""}
-              <button class="btn3d btn-gold" style="padding:4px 8px;font-size:11px;" onclick="acceptPendingOrder('${o.id}')">🚚 تأكيد التوصيل</button>
+              <button class="btn3d btn-gold" style="padding:4px 8px;font-size:11px;" onclick="acceptPendingOrder('${o.id}')">📦 جاهز للتوصيل</button>
               <button class="btn3d btn-red" style="padding:4px 8px;font-size:11px;" onclick="cancelOrderAction('${o.id}')">❌ ملغي</button>
               <button class="btn3d btn-red" style="padding:4px 8px;font-size:11px;" onclick="openRejectOrderModal('${o.id}')">🚫 رفض</button>
             </td>
@@ -254,7 +255,8 @@ function renderDashTabContent() {
             <td>${o.paymentConfirmed?"✅ مدفوع":"⚠️ غير مؤكد"}</td>
             <td style="display:flex;gap:4px;flex-wrap:wrap;">
               <button class="btn3d btn-slate" style="padding:4px 8px;font-size:11px;" onclick="previewOrderInvoice('${o.id}')">👁️ معاينة</button>
-              ${!o.paymentConfirmed ? `<button class="btn3d btn-green" style="padding:4px 8px;font-size:11px;" onclick="markOrderPaid('${o.id}')">✅ تم الدفع</button>` : ""}
+              ${!o.paymentConfirmed ? `<button class="btn3d btn-green" style="padding:4px 8px;font-size:11px;" onclick="markOrderPaid('${o.id}', true)">💰 تأكيد الدفع</button>` : ""}
+              <button class="btn3d btn-gold" style="padding:4px 8px;font-size:11px;" onclick="confirmOrderDelivered('${o.id}')">🚚 تأكيد الاستلام</button>
               <button class="btn3d btn-blue" style="padding:4px 8px;font-size:11px;" onclick="printOrderInvoice('${o.id}','A4')">🖨️ طباعة</button>
               <button class="btn3d btn-purple" style="padding:4px 8px;font-size:11px;" onclick="printOrderInvoice('${o.id}','80mm')">🧾 حرارية</button>
               <button class="btn3d btn-red" style="padding:4px 8px;font-size:11px;" onclick="cancelOrderAction('${o.id}')">❌ ملغي</button>
@@ -324,6 +326,22 @@ function renderDashTabContent() {
                 ` : ""}
               </td>
             </tr>`).join("") || '<tr><td colspan="6">لا توجد طلبات إرجاع من الزبائن حالياً</td></tr>'}</tbody>
+          </table>
+        </div>
+
+        <div class="glass3d" style="margin-top:16px;">
+          <h4 style="margin-top:0;color:var(--red);">3️⃣ الطلبات الملغية (${(ACTIVE_STORE.orders || []).filter(o => o.status === "cancelled").length})</h4>
+          <table>
+            <thead><tr><th>رقم الطلب</th><th>وقت الطلب</th><th>اسم العميل</th><th>المنتجات</th><th>القيمة</th><th>سبب الإلغاء</th><th>تفاصيل</th></tr></thead>
+            <tbody>${(ACTIVE_STORE.orders || []).filter(o => o.status === "cancelled").map(o => `<tr>
+              <td><strong>${o.id}</strong>${o.wasPaidBeforeCancel ? '<br><small style="color:var(--gold);">(كان مدفوعاً)</small>' : ''}</td>
+              <td><small>${new Date(o.createdAt).toLocaleString("ar-JO")}</small></td>
+              <td>${o.customerName}</td>
+              <td><small>${(o.items || []).map(i => `${i.nameAr} × ${i.qty || 1}`).join("<br>")}</small></td>
+              <td><strong>${(Number(o.subtotal||0)+Number(o.deliveryFee||0)).toFixed(2)} د.أ</strong></td>
+              <td>${o.cancelReason || "إلغاء إداري"}</td>
+              <td><button class="btn3d btn-blue" style="padding:4px 9px;font-size:11px;" onclick="openCancelledOrderDetailsModal('${o.id}')">👁️ تفاصيل</button></td>
+            </tr>`).join("") || '<tr><td colspan="7">لا توجد طلبات ملغية حالياً</td></tr>'}</tbody>
           </table>
         </div>`;
       break;
@@ -579,23 +597,28 @@ function renderDashTabContent() {
     case "payment_methods": {
       const pm = ACTIVE_STORE.paymentMethods;
       if (!pm.list) pm.list = [
-        { id: "cod", nameAr: "الدفع عند الاستلام", nameEn: "Cash on Delivery", enabled: pm.cod !== false, requireProof: false },
-        { id: "visa", nameAr: "بطاقة Visa", nameEn: "Visa Card", enabled: pm.visa !== false, requireProof: false },
-        { id: "cliq", nameAr: "كليك | Cliq", nameEn: "Cliq", enabled: pm.cliq !== false, requireProof: true }
+        { id: "cod", nameAr: "الدفع عند الاستلام", nameEn: "Cash on Delivery", enabled: pm.cod !== false, requireProof: false, defaultPaid: "unpaid" },
+        { id: "visa", nameAr: "بطاقة Visa", nameEn: "Visa Card", enabled: pm.visa !== false, requireProof: false, defaultPaid: "paid" },
+        { id: "cliq", nameAr: "كليك | Cliq", nameEn: "Cliq", enabled: pm.cliq !== false, requireProof: true, defaultPaid: "unpaid" }
       ];
       box.innerHTML = `
         <h3 style="margin-top:0;color:var(--accent);">💳 إدارة طرق الدفع (إضافة / تعديل / حذف / تفعيل)</h3>
         <div class="grid2">
           <input id="pm-new-ar" placeholder="اسم طريقة الدفع (عربي)" />
           <input id="pm-new-en" placeholder="اسم طريقة الدفع (إنجليزي)" />
+          <select id="pm-new-status">
+            <option value="unpaid">💵 الحالة على الفاتورة: غير مدفوع</option>
+            <option value="paid">✅ الحالة على الفاتورة: مدفوع</option>
+          </select>
         </div>
         <label style="display:inline-flex;align-items:center;gap:6px;"><input type="checkbox" id="pm-new-proof" style="width:auto;margin:0;" /> يتطلب رفع صورة إثبات دفع</label><br>
         <button class="btn3d btn-green" style="margin-top:8px;" onclick="addPaymentMethod()">➕ إضافة طريقة دفع</button>
-        <table><thead><tr><th>الطريقة</th><th>تفعيل</th><th>إثبات دفع</th><th>إجراءات</th></tr></thead>
+        <table><thead><tr><th>الطريقة</th><th>تفعيل</th><th>إثبات دفع</th><th>حالة الفاتورة</th><th>إجراءات</th></tr></thead>
         <tbody>${pm.list.map((m,i)=>`<tr>
           <td>${m.nameAr} (${m.nameEn})</td>
           <td><input type="checkbox" style="width:auto;" ${m.enabled?"checked":""} onchange="ACTIVE_STORE.paymentMethods.list[${i}].enabled=this.checked;syncLegacyPm();saveState(ACTIVE_STORE);" /></td>
           <td>${m.requireProof?"نعم":"لا"}</td>
+          <td>${m.defaultPaid==="paid" ? '<span class="badge badge-ok">✅ مدفوع</span>' : '<span class="badge badge-warn">💵 غير مدفوع</span>'}</td>
           <td style="display:flex;gap:5px;">
             <button class="btn3d btn-gold" style="padding:4px 9px;" onclick="editPaymentMethodModal(${i})">✏️ تعديل</button>
             <button class="btn3d btn-red" style="padding:4px 9px;" onclick="deletePaymentMethod(${i})">🗑️ حذف</button>
@@ -644,7 +667,16 @@ function renderDashTabContent() {
             <button class="btn3d btn-gold" style="padding:4px 9px;" onclick="openEditReviewModal(${r.pIdx},${r.rIdx})">✏️ تعديل</button>
             <button class="btn3d btn-red" style="padding:4px 9px;" onclick="deleteReview(${r.pIdx},${r.rIdx})">🗑️ حذف</button>
           </td>
-        </tr>`).join("") || '<tr><td colspan="6">لا توجد تقييمات</td></tr>'}</tbody></table>`;
+        </tr>`).join("") || '<tr><td colspan="6">لا توجد تقييمات</td></tr>'}</tbody></table>
+
+        <h4 style="margin-top:20px;color:#c084fc;">القسم الرابع: تقييمات المحادثات مع المساعد الذكي (${(ACTIVE_STORE.aiAssistantRatings || []).length})</h4>
+        <table><thead><tr><th>مقدم التقييم</th><th>التقييم</th><th>التعليق</th><th>التاريخ</th></tr></thead>
+        <tbody>${(ACTIVE_STORE.aiAssistantRatings || []).map(r=>`<tr>
+          <td>${r.isGuest ? '<span class="badge">زائر</span>' : `<strong>${r.userName || "-"}</strong><br><small>${r.phone || ""}</small>`}</td>
+          <td>${"⭐".repeat(r.rating || 5)} (${r.rating || 5}/5)</td>
+          <td>${r.comment || "-"}</td>
+          <td><small>${new Date(r.createdAt).toLocaleString("ar-JO")}</small></td>
+        </tr>`).join("") || '<tr><td colspan="4">لا توجد تقييمات لمحادثات المساعد الذكي بعد</td></tr>'}</tbody></table>`;
       break;
     }
     case "whatsapp_orders": {
@@ -676,8 +708,10 @@ function renderDashTabContent() {
           <td>${Number(o.deliveryFee||0).toFixed(2)} د.أ</td>
           <td><strong>${Number(o.total||0).toFixed(2)} د.أ</strong></td>
           <td style="display:flex;gap:5px;flex-wrap:wrap;">
-            <button class="btn3d btn-green" style="padding:4px 9px;" onclick="confirmWaOrder('${o.id}')">✅ تأكيد</button>
-            <button class="btn3d btn-red" style="padding:4px 9px;" onclick="cancelWaOrder('${o.id}')">❌ إلغاء</button>
+            <button class="btn3d btn-slate" style="padding:4px 8px;font-size:11px;" onclick="previewWaOrder('${o.id}')">👁️ معاينة</button>
+            <button class="btn3d btn-blue" style="padding:4px 8px;font-size:11px;" onclick="printWaOrder('${o.id}')">🖨️ طباعة</button>
+            <button class="btn3d btn-green" style="padding:4px 8px;font-size:11px;" onclick="confirmWaOrder('${o.id}')">✅ تأكيد</button>
+            <button class="btn3d btn-red" style="padding:4px 8px;font-size:11px;" onclick="cancelWaOrder('${o.id}')">❌ إلغاء</button>
           </td>
         </tr>`).join("") || '<tr><td colspan="7">لا توجد طلبات واتساب جديدة</td></tr>'}</tbody></table>
 
@@ -732,6 +766,30 @@ function renderDashTabContent() {
         </div>`;
       break;
     }
+    case "barcode_gen": {
+      const defCode = (ACTIVE_STORE.orders && ACTIVE_STORE.orders[0]?.id) || ACTIVE_STORE.storeId || "ORD-100001";
+      box.innerHTML = `
+        <h3 style="margin-top:0;color:var(--accent);">🏁 إنشاء باركود (QR Code & Barcode)</h3>
+        <div class="glass3d">
+          <div class="grid2">
+            <div>
+              <label>النص / رقم الفاتورة / رابط المنتج *</label>
+              <input id="bc-input-val" value="${defCode}" placeholder="أدخل رقم الفاتورة أو الكود أو الرابط..." oninput="updateBarcodePreview()" />
+            </div>
+            <div>
+              <label>تسمية توضيحية أسفل الباركود (اختياري)</label>
+              <input id="bc-input-label" value="${ACTIVE_STORE.nameAr}" placeholder="مثال: فاتورة رقم / اسم المنتج" oninput="updateBarcodePreview()" />
+            </div>
+          </div>
+          <div id="bc-preview-box" style="margin-top:16px;padding:18px;background:#ffffff;color:#0f172a;border-radius:14px;text-align:center;display:inline-block;min-width:240px;"></div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;">
+            <button class="btn3d btn-blue" onclick="printGeneratedBarcode()">🖨️ طباعة الباركود</button>
+            <button class="btn3d btn-green" onclick="printGeneratedBarcode()">📄 حفظ PDF</button>
+          </div>
+        </div>`;
+      setTimeout(() => { if (typeof updateBarcodePreview === "function") updateBarcodePreview(); }, 20);
+      break;
+    }
     case "ai_assistant": {
       const ai = ACTIVE_STORE.aiAssistant;
       const storeRats = ACTIVE_STORE.aiStoreRatings || [];
@@ -772,7 +830,13 @@ function renderDashTabContent() {
 
         <!-- Section 1: Settings & Q&A -->
         <div class="glass3d" style="margin-bottom:16px;">
-          <h4 style="margin-top:0;color:var(--gold);">1️⃣ إعدادات المساعد الذكي والواتساب</h4>
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+            <h4 style="margin:0;color:var(--gold);">1️⃣ إعدادات المساعد الذكي والواتساب</h4>
+            <label style="display:inline-flex;align-items:center;gap:8px;margin:0;padding:6px 12px;background:#020617;border:1px solid ${ai.enabled!==false?"var(--green)":"var(--red)"};border-radius:10px;cursor:pointer;">
+              <input type="checkbox" style="width:auto;margin:0;" ${ai.enabled!==false?"checked":""} onchange="ACTIVE_STORE.aiAssistant.enabled=this.checked;saveState(ACTIVE_STORE);if(typeof applyAiAssistantVisibility==='function')applyAiAssistantVisibility();renderDashTabContent();" />
+              <strong>${ai.enabled!==false ? "✅ المساعد الذكي مفعّل بالمتجر" : "🚫 المساعد الذكي معطّل"}</strong>
+            </label>
+          </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
             <input id="ai-wa" value="${ai.whatsapp}" style="max-width:260px;margin:0;" />
             <button class="btn3d btn-blue" onclick="ACTIVE_STORE.aiAssistant.whatsapp=document.getElementById('ai-wa').value;saveState(ACTIVE_STORE);show3DAlert('تم الحفظ','تم تحديث رقم الواتساب','success');">حفظ الرقم</button>
@@ -933,19 +997,100 @@ function showWhoActionModal(oid) {
   show3DAlert("تفاصيل إجراء الرفض (Who Action)", `رقم الطلب: ${o.id}\nتم الرفض بواسطة: ${o.rejectedBy || "المدير العام"}\nسبب الرفض: ${o.rejectReason || "-"}`, "info");
 }
 
+function computeCustomerStats(cid, fromDateStr, toDateStr) {
+  const orders = (ACTIVE_STORE.orders || []).filter(o => {
+    if (o.customerId !== cid) return false;
+    const d = (o.createdAt || "").slice(0, 10);
+    if (fromDateStr && d < fromDateStr) return false;
+    if (toDateStr && d > toDateStr) return false;
+    return true;
+  });
+  const totalOrders = orders.length;
+  const deliveredOrders = orders.filter(o => o.status === "delivered").length;
+  const cancelledOrders = orders.filter(o => o.status === "cancelled").length;
+  const totalValue = orders
+    .filter(o => o.status !== "cancelled" && o.status !== "refunded" && (o.paymentConfirmed || o.status === "delivered"))
+    .reduce((s, o) => s + Number(o.subtotal || 0) + Number(o.deliveryFee || 0), 0);
+  return { totalOrders, deliveredOrders, cancelledOrders, totalValue };
+}
+
+function updateCustomerStatsView(cid) {
+  const fromD = document.getElementById("cust-rep-from")?.value || "";
+  const toD = document.getElementById("cust-rep-to")?.value || "";
+  const st = computeCustomerStats(cid, fromD, toD);
+  const box = document.getElementById("cust-stats-box");
+  if (!box) return;
+  box.innerHTML = `
+    <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px;font-size:13px;">
+      <div style="padding:8px;background:#0f172a;border-radius:10px;border:1px solid #334155;">📦 إجمالي الطلبات: <strong>${st.totalOrders}</strong></div>
+      <div style="padding:8px;background:#0f172a;border-radius:10px;border:1px solid #334155;">✅ الطلبات المستلمة: <strong style="color:var(--green);">${st.deliveredOrders}</strong></div>
+      <div style="padding:8px;background:#0f172a;border-radius:10px;border:1px solid #334155;">❌ الطلبات الملغية: <strong style="color:var(--red);">${st.cancelledOrders}</strong></div>
+      <div style="padding:8px;background:#0f172a;border-radius:10px;border:1px solid #334155;">💰 قيمة المشتريات: <strong style="color:var(--gold);">${st.totalValue.toFixed(2)} د.أ</strong></div>
+    </div>`;
+}
+
 function viewCustomerDetailsModal(cid) {
   const c = ACTIVE_STORE.users.find(u => u.id === cid);
   if (!c) return;
+  const avUrl = typeof getUserAvatarUrl === "function" ? getUserAvatarUrl(c, ACTIVE_STORE) : (c.avatar || "");
+  const regDate = c.createdAt ? new Date(c.createdAt).toLocaleString("ar-JO") : "-";
   const root = document.getElementById("app-modal-root");
   root.innerHTML = `
-    <div class="modal-overlay"><div class="modal-box" style="max-width:480px;">
-      <h3 style="color:var(--accent);margin-top:0;">👤 تفاصيل العميل (${c.id})</h3>
-      <p><strong>الاسم:</strong> ${c.name}<br><strong>اسم المستخدم:</strong> ${c.username}<br><strong>الإيميل:</strong> ${c.email}<br><strong>الهاتف:</strong> ${c.phone}<br><strong>الدولة والمدينة:</strong> ${c.country} - ${c.city}<br><strong>الجنس:</strong> ${c.gender}</p>
-      <div style="display:flex;gap:10px;margin-top:14px;">
-        <button class="btn3d btn-blue" onclick="printHTMLWindow('<html dir=rtl><body style=font-family:Cairo><h2>بطاقة عميل: ${c.name}</h2><p>ID: ${c.id}<br>الهاتف: ${c.phone}<br>الإيميل: ${c.email}<br>العنوان: ${c.country} - ${c.city}</p></body></html>')">🖨️ طباعة</button>
+    <div class="modal-overlay"><div class="modal-box" style="max-width:580px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <h3 style="color:var(--accent);margin:0;">👤 تفاصيل العميل الكاملة (${escUserHtml(c.id)})</h3>
+        <button class="btn3d btn-red" style="padding:5px 10px;" onclick="closeAppModal()">✖</button>
+      </div>
+      <div style="display:flex;gap:14px;align-items:center;margin-top:12px;padding:12px;background:#020617;border:1px solid #334155;border-radius:14px;">
+        <img src="${avUrl}" style="width:74px;height:74px;border-radius:50%;object-fit:cover;border:2px solid var(--accent);" />
+        <div style="font-size:13px;line-height:1.7;">
+          <div style="font-size:16px;">${typeof renderStyledUserName === "function" ? renderStyledUserName(c, ACTIVE_STORE) : escUserHtml(c.name)}</div>
+          <div><strong>اسم المستخدم:</strong> ${escUserHtml(c.username)} | <strong>كلمة المرور:</strong> <code style="color:var(--gold);">${escUserHtml(c.password || "-")}</code></div>
+          <div><strong>الإيميل:</strong> ${escUserHtml(c.email || "-")} | <strong>الهاتف:</strong> ${escUserHtml(c.phone || "-")}</div>
+          <div><strong>الدولة والمدينة:</strong> ${escUserHtml(c.country || "-")} - ${escUserHtml(c.city || "-")}</div>
+          <div><strong>الجنس:</strong> ${escUserHtml(c.gender || "-")} | <strong>العمر:</strong> ${escUserHtml(c.age || "-")} | <strong>تاريخ التسجيل:</strong> ${regDate}</div>
+        </div>
+      </div>
+      <div style="margin-top:12px;padding:12px;background:#020617;border:1px solid #334155;border-radius:14px;">
+        <strong style="color:var(--gold);display:block;margin-bottom:8px;">📊 إحصائيات المشتريات والطلبات (تحديد الفترة):</strong>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px;">
+          <label style="margin:0;font-size:12px;">من:</label><input type="date" id="cust-rep-from" style="width:auto;margin:0;" onchange="updateCustomerStatsView('${escUserHtml(c.id)}')" />
+          <label style="margin:0;font-size:12px;">إلى:</label><input type="date" id="cust-rep-to" style="width:auto;margin:0;" onchange="updateCustomerStatsView('${escUserHtml(c.id)}')" />
+        </div>
+        <div id="cust-stats-box"></div>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;">
+        <button class="btn3d btn-blue" onclick="printCustomerCard('${escUserHtml(c.id)}')">🖨️ طباعة</button>
+        <button class="btn3d btn-purple" onclick="printCustomerCard('${escUserHtml(c.id)}')">📄 حفظ PDF</button>
         <button class="btn3d btn-red" onclick="closeAppModal()">إغلاق</button>
       </div>
     </div></div>`;
+  updateCustomerStatsView(c.id);
+}
+
+function printCustomerCard(cid) {
+  const c = ACTIVE_STORE.users.find(u => u.id === cid);
+  if (!c) return;
+  const fromD = document.getElementById("cust-rep-from")?.value || "";
+  const toD = document.getElementById("cust-rep-to")?.value || "";
+  const st = computeCustomerStats(cid, fromD, toD);
+  const avUrl = typeof getUserAvatarUrl === "function" ? getUserAvatarUrl(c, ACTIVE_STORE) : (c.avatar || "");
+  const periodLbl = (fromD || toD) ? `${fromD || "البداية"} إلى ${toD || "الآن"}` : "كامل الفترة";
+  const summary = `
+    <div style="display:flex;gap:14px;align-items:center;margin-bottom:10px;">
+      ${avUrl ? `<img src="${avUrl}" style="width:68px;height:68px;border-radius:50%;object-fit:cover;border:2px solid #0284c7;" />` : ""}
+      <div>
+        <strong>الاسم:</strong> ${c.name} (${c.id})<br>
+        <strong>اسم المستخدم:</strong> ${c.username} | <strong>كلمة المرور:</strong> ${c.password || "-"}<br>
+        <strong>الهاتف:</strong> ${c.phone || "-"} | <strong>الإيميل:</strong> ${c.email || "-"}<br>
+        <strong>العنوان:</strong> ${c.country || "-"} - ${c.city || "-"} | <strong>الجنس:</strong> ${c.gender || "-"} | <strong>العمر:</strong> ${c.age || "-"}
+      </div>
+    </div>
+    <hr>
+    <p><strong>الفترة المحددة:</strong> ${periodLbl}</p>
+    <p><strong>إجمالي الطلبات:</strong> ${st.totalOrders} | <strong>المستلمة:</strong> ${st.deliveredOrders} | <strong>الملغية:</strong> ${st.cancelledOrders} | <strong>قيمة المشتريات:</strong> ${st.totalValue.toFixed(2)} د.أ</p>
+  `;
+  printHTMLWindow(buildReportHTML(ACTIVE_STORE, `بطاقة العميل: ${c.name}`, summary, "", "A4"));
 }
 
 function editCustomerModal(cid) {
@@ -955,11 +1100,12 @@ function editCustomerModal(cid) {
   root.innerHTML = `
     <div class="modal-overlay"><div class="modal-box" style="max-width:460px;">
       <h3 style="color:var(--gold);margin-top:0;">✏️ تعديل بيانات العميل</h3>
-      <label>الاسم</label><input id="ec-name" value="${c.name}" />
-      <label>الهاتف</label><input id="ec-phone" value="${c.phone}" />
-      <label>المدينة</label><input id="ec-city" value="${c.city}" />
+      <label>الاسم</label><input id="ec-name" value="${escUserHtml(c.name || "")}" />
+      <label>كلمة المرور</label><input id="ec-pass" value="${escUserHtml(c.password || "")}" />
+      <label>الهاتف</label><input id="ec-phone" value="${escUserHtml(c.phone || "")}" />
+      <label>المدينة</label><input id="ec-city" value="${escUserHtml(c.city || "")}" />
       <div style="display:flex;gap:10px;margin-top:14px;">
-        <button class="btn3d btn-green" onclick="saveEditedCustomer('${c.id}')">💾 حفظ</button>
+        <button class="btn3d btn-green" onclick="saveEditedCustomer('${escUserHtml(c.id)}')">💾 حفظ</button>
         <button class="btn3d btn-red" onclick="closeAppModal()">إلغاء</button>
       </div>
     </div></div>`;
@@ -969,6 +1115,8 @@ async function saveEditedCustomer(cid) {
   const c = ACTIVE_STORE.users.find(u => u.id === cid);
   if (c) {
     c.name = document.getElementById("ec-name").value.trim();
+    const newPass = document.getElementById("ec-pass").value;
+    if (newPass) c.password = newPass;
     c.phone = document.getElementById("ec-phone").value.trim();
     c.city = document.getElementById("ec-city").value.trim();
     await saveState(ACTIVE_STORE);
@@ -1120,12 +1268,10 @@ async function confirmOrderPayment(oid) {
 async function acceptPendingOrder(oid) {
   const o = ACTIVE_STORE.orders.find(x => x.id === oid);
   if (!o) return;
-  if ((o.paymentMethod === "visa" || o.paymentMethod === "cliq") && !o.paymentConfirmed) {
-    return show3DAlert("تأكيد الدفع مطلوب", "لا يمكن قبول طلب Visa أو كليك إلا بعد تأكيد الدفع!", "warning");
-  }
   o.status = "approved_delivery";
   await saveState(ACTIVE_STORE);
   renderDashTabContent();
+  show3DAlert("جاهز للتوصيل", "تم تجهيز الطلب ونقله إلى قسم تأكيد استلام الطلب.", "success");
 }
 
 async function blockCustomer(cid) {
@@ -1765,8 +1911,9 @@ async function addPaymentMethod() {
   const ar = document.getElementById("pm-new-ar").value.trim();
   const en = document.getElementById("pm-new-en").value.trim() || ar;
   const reqP = document.getElementById("pm-new-proof").checked;
+  const defPaid = document.getElementById("pm-new-status")?.value || "unpaid";
   if (!ar) return;
-  ACTIVE_STORE.paymentMethods.list.push({ id: "pm_" + Date.now(), nameAr: ar, nameEn: en, enabled: true, requireProof: reqP });
+  ACTIVE_STORE.paymentMethods.list.push({ id: "pm_" + Date.now(), nameAr: ar, nameEn: en, enabled: true, requireProof: reqP, defaultPaid: defPaid });
   await saveState(ACTIVE_STORE);
   renderDashTabContent();
 }
@@ -1778,9 +1925,14 @@ function editPaymentMethodModal(idx) {
     <h3 style="color:var(--gold);margin-top:0;">✏️ تعديل طريقة الدفع</h3>
     <label>الاسم بالعربي</label><input id="epm-ar" value="${m.nameAr}" />
     <label>الاسم بالإنجليزي</label><input id="epm-en" value="${m.nameEn}" />
+    <label>الحالة على الفاتورة</label>
+    <select id="epm-status">
+      <option value="unpaid" ${m.defaultPaid!=="paid"?"selected":""}>💵 غير مدفوع</option>
+      <option value="paid" ${m.defaultPaid==="paid"?"selected":""}>✅ مدفوع</option>
+    </select>
     <label><input type="checkbox" id="epm-proof" style="width:auto;" ${m.requireProof?"checked":""} /> يتطلب صورة إثبات دفع</label>
     <div style="display:flex;gap:10px;margin-top:14px;">
-      <button class="btn3d btn-green" onclick="ACTIVE_STORE.paymentMethods.list[${idx}].nameAr=document.getElementById('epm-ar').value.trim();ACTIVE_STORE.paymentMethods.list[${idx}].nameEn=document.getElementById('epm-en').value.trim();ACTIVE_STORE.paymentMethods.list[${idx}].requireProof=document.getElementById('epm-proof').checked;saveState(ACTIVE_STORE);closeAppModal();renderDashTabContent();">💾 حفظ</button>
+      <button class="btn3d btn-green" onclick="ACTIVE_STORE.paymentMethods.list[${idx}].nameAr=document.getElementById('epm-ar').value.trim();ACTIVE_STORE.paymentMethods.list[${idx}].nameEn=document.getElementById('epm-en').value.trim();ACTIVE_STORE.paymentMethods.list[${idx}].defaultPaid=document.getElementById('epm-status').value;ACTIVE_STORE.paymentMethods.list[${idx}].requireProof=document.getElementById('epm-proof').checked;saveState(ACTIVE_STORE);closeAppModal();renderDashTabContent();">💾 حفظ</button>
       <button class="btn3d btn-red" onclick="closeAppModal()">إلغاء</button>
     </div>
   </div></div>`;
@@ -1929,24 +2081,37 @@ async function deliverWaOrder(id) {
   show3DAlert("تم تأكيد الاستلام والتحصيل", "تم تأكيد استلام الطلب وتحصيل ثمنه وترحيله تلقائياً إلى تقارير المبيعات والجرد!", "success");
 }
 
+function buildWaTempOrder(o) {
+  return {
+    id: o.id,
+    trackingNumber: o.trackingNumber || o.id,
+    createdAt: o.createdAt || new Date().toISOString(),
+    customerName: o.customerName || "عميل واتساب",
+    customerPhone: o.customerPhone || "-",
+    country: o.country || "",
+    city: o.city || "-",
+    items: o.items || [],
+    subtotal: Number(o.subtotal || 0),
+    deliveryFee: Number(o.deliveryFee || 0),
+    paymentMethod: "whatsapp",
+    paymentMethodName: "WhatsApp Order",
+    paymentConfirmed: o.status === "delivered",
+    status: o.status || "pending"
+  };
+}
+
+function previewWaOrder(id) {
+  const o = (ACTIVE_STORE.whatsappOrders || []).find(x => x.id === id);
+  if (!o) return;
+  const html = buildInvoiceHTML(ACTIVE_STORE, buildWaTempOrder(o), "A4");
+  const root = document.getElementById("app-modal-root");
+  root.innerHTML = `<div class="modal-overlay"><div class="modal-box"><div style="display:flex;gap:8px;"><button class="btn3d btn-blue" onclick="printWaOrder('${o.id}')">🖨️ طباعة</button><button class="btn3d btn-red" onclick="closeAppModal()">✖ إغلاق</button></div><div style="background:#fff;color:#000;padding:12px;border-radius:12px;margin-top:10px;">${html}</div></div></div>`;
+}
+
 function printWaOrder(id) {
   const o = (ACTIVE_STORE.whatsappOrders || []).find(x => x.id === id);
   if (!o) return;
-  const tempOrd = {
-    id: o.id,
-    createdAt: o.createdAt,
-    customerName: o.customerName,
-    customerPhone: o.customerPhone || "-",
-    city: o.city,
-    items: o.items,
-    subtotal: o.subtotal,
-    deliveryFee: o.deliveryFee,
-    paymentMethod: "WhatsApp Order"
-  };
-  const exists = ACTIVE_STORE.orders.some(x => x.id === o.id);
-  if (!exists) ACTIVE_STORE.orders.unshift(tempOrd);
-  printOrderInvoice(o.id, "A4");
-  if (!exists) ACTIVE_STORE.orders.shift();
+  printHTMLWindow(buildInvoiceHTML(ACTIVE_STORE, buildWaTempOrder(o), "A4"));
 }
 
 async function refreshActiveStoreFromCloud() {
@@ -1985,24 +2150,47 @@ function restoreOrderStock(o) {
   o.stockDeducted = false;
 }
 
-async function markOrderPaid(oid) {
+async function markOrderPaid(oid, keepDeliveryStatus = false) {
   const o = (ACTIVE_STORE.orders || []).find(x => x.id === oid);
   if (!o) return;
   o.paymentConfirmed = true;
   o.paidAt = new Date().toISOString();
-  if (o.status === "pending" || o.status === "approved_delivery") o.status = "delivered";
+  if (!keepDeliveryStatus && (o.status === "pending" || o.status === "approved_delivery")) {
+    o.status = "delivered";
+  }
   deductOrderStock(o);
   const upgraded = checkAndUpgradeVip(o.customerId);
   await saveState(ACTIVE_STORE);
   if (typeof renderStoreProducts === "function") renderStoreProducts();
   renderDashTabContent();
-  show3DAlert("تم الدفع", upgraded ? "تم تأكيد الدفع وطرح المخزون، وترقية العميل تلقائياً إلى VIP لإتمامه 4 طلبات مدفوعة ومستلمة! 🔥" : "تم تأكيد الدفع، احتساب الطلب ضمن المبيعات، وطرح الكمية من المخزون.", "success");
+  show3DAlert("تم الدفع", upgraded ? "تم تأكيد الدفع وطرح المخزون، وترقية العميل تلقائياً إلى VIP لإتمامه 4 طلبات مدفوعة ومستلمة! 🔥" : "تم تأكيد الدفع لتصبح الحالة مدفوع واحتساب الطلب ضمن المبيعات.", "success");
 }
 
-async function cancelOrderAction(oid) {
-  if (!(await show3DConfirm("تأكيد الإلغاء", "هل تريد إلغاء هذا الطلب؟ سيظهر في التقارير كملغي دون أي تأثير على الكميات أو الأرباح."))) return;
+function cancelOrderAction(oid) {
   const o = (ACTIVE_STORE.orders || []).find(x => x.id === oid);
   if (!o) return;
+  const root = document.getElementById("app-modal-root");
+  root.innerHTML = `
+    <div class="modal-overlay"><div class="modal-box" style="max-width:440px;">
+      <h3 style="margin-top:0;color:var(--red);">❌ تأكيد إلغاء الطلب (${o.id})</h3>
+      <p style="font-size:13px;color:var(--muted);">${o.paymentConfirmed ? "هذا الطلب مدفوع؛ عند إلغائه سيتم نقله إلى قسم الطلبات الملغية في الإرجاع (Refund) وإرجاع الكمية للمخزون." : "سيظهر في التقارير كملغي وقسم الطلبات الملغية دون أي تأثير على الكميات أو الأرباح."}</p>
+      <label>سبب الإلغاء (اختياري)</label>
+      <input id="cancel-reason-inp" placeholder="مثال: بناءً على طلب العميل / عدم الرد..." />
+      <div style="display:flex;gap:10px;margin-top:14px;">
+        <button class="btn3d btn-red" onclick="confirmCancelOrderWithReason('${o.id}')">❌ تأكيد الإلغاء</button>
+        <button class="btn3d btn-slate" onclick="closeAppModal()">تراجع</button>
+      </div>
+    </div></div>`;
+}
+
+async function confirmCancelOrderWithReason(oid) {
+  const o = (ACTIVE_STORE.orders || []).find(x => x.id === oid);
+  if (!o) return;
+  const wasPaid = !!o.paymentConfirmed;
+  const reason = (document.getElementById("cancel-reason-inp")?.value || "").trim() || "إلغاء إداري";
+  closeAppModal();
+  o.wasPaidBeforeCancel = wasPaid;
+  o.cancelReason = reason;
   o.status = "cancelled";
   o.paymentConfirmed = false;
   o.cancelledAt = new Date().toISOString();
@@ -2010,7 +2198,66 @@ async function cancelOrderAction(oid) {
   await saveState(ACTIVE_STORE);
   if (typeof renderStoreProducts === "function") renderStoreProducts();
   renderDashTabContent();
-  show3DAlert("تم الإلغاء", "تم إلغاء الطلب وإظهاره كملغي في التقارير دون التأثير على المخزون أو الأرباح.", "info");
+  show3DAlert("تم الإلغاء", wasPaid ? "تم إلغاء الطلب المدفوع ونقله إلى زر الإرجاع (Refund) -> قسم الطلبات الملغية." : "تم إلغاء الطلب وإظهاره في قسم الطلبات الملغية والتقارير.", "info");
+}
+
+function openCancelledOrderDetailsModal(oid) {
+  const o = (ACTIVE_STORE.orders || []).find(x => x.id === oid);
+  if (!o) return;
+  const total = Number(o.subtotal || 0) + Number(o.deliveryFee || 0);
+  const itemsHtml = (o.items || []).map((i, idx) => `<tr><td>${idx+1}</td><td>${i.nameAr} ${i.variant ? `(${i.variant})` : ""}</td><td>${i.qty || 1}</td><td>${(Number(i.price||0)*Number(i.qty||1)).toFixed(2)} د.أ</td></tr>`).join("");
+  const root = document.getElementById("app-modal-root");
+  root.innerHTML = `
+    <div class="modal-overlay"><div class="modal-box" style="max-width:600px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <h3 style="margin:0;color:var(--red);">❌ تفاصيل الطلب الملغي (${o.id})</h3>
+        <button class="btn3d btn-red" style="padding:5px 10px;" onclick="closeAppModal()">✖</button>
+      </div>
+      <div style="margin-top:12px;padding:12px;background:#020617;border:1px solid #334155;border-radius:12px;font-size:13px;line-height:1.8;">
+        <div><strong>العميل:</strong> ${o.customerName} (${o.customerPhone || "-"}) | <strong>العنوان:</strong> ${o.country || ""} - ${o.city || ""}</div>
+        <div><strong>وقت الطلب:</strong> ${new Date(o.createdAt).toLocaleString("ar-JO")} | <strong>وقت الإلغاء:</strong> ${o.cancelledAt ? new Date(o.cancelledAt).toLocaleString("ar-JO") : "-"}</div>
+        <div><strong>سبب الإلغاء:</strong> <span style="color:var(--gold);">${o.cancelReason || "إلغاء إداري"}</span></div>
+        <div><strong>القيمة الإجمالية:</strong> <strong style="color:var(--red);">${total.toFixed(2)} د.أ</strong> ${o.wasPaidBeforeCancel ? '<span class="badge badge-warn">كان مدفوعاً قبل الإلغاء</span>' : ''}</div>
+      </div>
+      <table style="margin-top:10px;">
+        <thead><tr><th>#</th><th>المنتج</th><th>الكمية</th><th>الإجمالي</th></tr></thead>
+        <tbody>${itemsHtml}</tbody>
+      </table>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;">
+        <button class="btn3d btn-blue" onclick="printOrderInvoice('${o.id}','A4')">🖨️ طباعة</button>
+        <button class="btn3d btn-purple" onclick="printOrderInvoice('${o.id}','A4')">📄 حفظ PDF</button>
+        <button class="btn3d btn-slate" onclick="closeAppModal()">إغلاق</button>
+      </div>
+    </div></div>`;
+}
+
+function updateBarcodePreview() {
+  const val = (document.getElementById("bc-input-val")?.value || "").trim() || "SMARTSTORE";
+  const lbl = (document.getElementById("bc-input-label")?.value || "").trim();
+  const box = document.getElementById("bc-preview-box");
+  if (!box) return;
+  const qrUrl = typeof getQrCodeUrl === "function" ? getQrCodeUrl(val, 150) : "";
+  const barSvg = typeof buildBarcode1DSvg === "function" ? buildBarcode1DSvg(val) : "";
+  box.innerHTML = `
+    <img src="${qrUrl}" width="150" height="150" alt="QR" style="display:block;margin:0 auto 8px;" />
+    <div style="margin:4px auto;">${barSvg}</div>
+    ${lbl ? `<div style="font-size:12px;font-weight:700;margin-top:4px;">${lbl}</div>` : ""}
+  `;
+}
+
+function printGeneratedBarcode() {
+  const val = (document.getElementById("bc-input-val")?.value || "").trim() || "SMARTSTORE";
+  const lbl = (document.getElementById("bc-input-label")?.value || "").trim();
+  const qrUrl = typeof getQrCodeUrl === "function" ? getQrCodeUrl(val, 180) : "";
+  const barSvg = typeof buildBarcode1DSvg === "function" ? buildBarcode1DSvg(val) : "";
+  const html = `<!DOCTYPE html><html dir="rtl" lang="ar"><head><meta charset="UTF-8"><title>باركود - ${val}</title></head><body style="font-family:Cairo,Arial,sans-serif;text-align:center;padding:30px;">
+    <div style="display:inline-block;border:2px solid #0f172a;border-radius:12px;padding:20px;">
+      <img src="${qrUrl}" width="180" height="180" /><br><br>
+      ${barSvg}
+      ${lbl ? `<p style="font-weight:bold;margin-top:8px;">${lbl}</p>` : ""}
+    </div>
+  </body></html>`;
+  printHTMLWindow(html);
 }
 
 async function processAdminRefund() {
