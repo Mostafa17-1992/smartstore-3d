@@ -605,9 +605,18 @@ function buildInvoiceHTML(store, order, paperSize = "A4") {
   const delivery = Number(order.deliveryFee || 0);
   const subtotal = Number(order.subtotal || 0);
   const total = subtotal + delivery;
-  const paidNote = order.paymentConfirmed
+  const isCancelled = order.status === "cancelled";
+  const isRefunded = order.status === "refunded";
+  const isCodUnpaid = order.paymentMethod === "cod" && !order.paymentConfirmed;
+  const paidNote = isCancelled
+    ? `<div style="background:#fee2e2;color:#991b1b;padding:8px;border-radius:6px;font-weight:bold;margin:8px 0;text-align:center;">❌ طلب ملغي (غير مدفوع)</div>`
+    : isRefunded
+    ? `<div style="background:#f3e8ff;color:#6b21a8;padding:8px;border-radius:6px;font-weight:bold;margin:8px 0;text-align:center;">↩️ طلب مرجع (Refunded)</div>`
+    : order.paymentConfirmed
     ? `<div style="background:#dcfce7;color:#166534;padding:8px;border-radius:6px;font-weight:bold;margin:8px 0;text-align:center;">✅ القيمة مدفوعة — تم الدفع عن طريق ${order.paymentMethod.toUpperCase()}</div>`
-    : `<div style="background:#fef3c7;color:#92400e;padding:8px;border-radius:6px;font-weight:bold;margin:8px 0;text-align:center;">💳 طريقة الدفع: ${order.paymentMethod.toUpperCase()}</div>`;
+    : isCodUnpaid
+    ? `<div style="background:#fef3c7;color:#92400e;padding:8px;border-radius:6px;font-weight:bold;margin:8px 0;text-align:center;">💵 غير مدفوع — الدفع عند الاستلام (COD)</div>`
+    : `<div style="background:#fef3c7;color:#92400e;padding:8px;border-radius:6px;font-weight:bold;margin:8px 0;text-align:center;">⏳ بانتظار تأكيد الدفع (${order.paymentMethod.toUpperCase()})</div>`;
 
   const rows = (order.items || []).map((it, idx) => `
     <tr>

@@ -10,6 +10,7 @@ const DASH_BUTTONS = [
   { id: "rejected_orders", icon: "🚫", labelAr: "الطلبات المرفوضة", labelEn: "Rejected Orders" },
   { id: "confirm_delivery", icon: "🚚", labelAr: "تأكيد استلام الطلب", labelEn: "Delivery Confirm" },
   { id: "all_orders", icon: "🧾", labelAr: "كل الطلبات", labelEn: "All Orders" },
+  { id: "refunds", icon: "↩️", labelAr: "الإرجاع (Refund)", labelEn: "Refunds" },
   { id: "customers", icon: "👥", labelAr: "معلومات العملاء", labelEn: "Customers" },
   { id: "cat_countries", icon: "🌍", labelAr: "التصنيفات والدول", labelEn: "Categories & Countries" },
   { id: "users", icon: "🛡️", labelAr: "المستخدمون والصلاحيات", labelEn: "Users & Roles" },
@@ -206,13 +207,14 @@ function renderDashTabContent() {
             <td>${o.id}</td><td>${o.customerName} (${o.city})</td>
             <td>${o.paymentMethod.toUpperCase()} ${o.paymentConfirmed?"✅":"⚠️ بانتظار التأكيد"}</td>
             <td>${(o.subtotal+o.deliveryFee).toFixed(2)} د.أ</td>
-            <td style="display:flex;gap:5px;flex-wrap:wrap;">
-              <button class="btn3d btn-slate" style="padding:5px 9px;" onclick="previewOrderInvoice('${o.id}')">👁️ عرض</button>
-              <button class="btn3d btn-blue" style="padding:5px 9px;" onclick="printOrderInvoice('${o.id}','A4')">🖨️ طباعة</button>
-              <button class="btn3d btn-purple" style="padding:5px 9px;" onclick="printOrderInvoice('${o.id}','A4')">📄 حفظ PDF</button>
-              ${!o.paymentConfirmed ? `<button class="btn3d btn-gold" style="padding:5px 9px;" onclick="confirmOrderPayment('${o.id}')">💳 تأكيد الدفع</button>` : ""}
-              <button class="btn3d btn-green" style="padding:5px 9px;" onclick="acceptPendingOrder('${o.id}')">✅ قبول</button>
-              <button class="btn3d btn-red" style="padding:5px 9px;" onclick="openRejectOrderModal('${o.id}')">❌ رفض</button>
+            <td style="display:flex;gap:4px;flex-wrap:wrap;">
+              <button class="btn3d btn-slate" style="padding:4px 8px;font-size:11px;" onclick="previewOrderInvoice('${o.id}')">👁️ معاينة</button>
+              <button class="btn3d btn-blue" style="padding:4px 8px;font-size:11px;" onclick="printOrderInvoice('${o.id}','A4')">🖨️ طباعة</button>
+              <button class="btn3d btn-purple" style="padding:4px 8px;font-size:11px;" onclick="printOrderInvoice('${o.id}','A4')">📄 PDF</button>
+              ${!o.paymentConfirmed ? `<button class="btn3d btn-green" style="padding:4px 8px;font-size:11px;" onclick="markOrderPaid('${o.id}')">✅ تم الدفع</button>` : ""}
+              <button class="btn3d btn-gold" style="padding:4px 8px;font-size:11px;" onclick="acceptPendingOrder('${o.id}')">🚚 تأكيد التوصيل</button>
+              <button class="btn3d btn-red" style="padding:4px 8px;font-size:11px;" onclick="cancelOrderAction('${o.id}')">❌ ملغي</button>
+              <button class="btn3d btn-red" style="padding:4px 8px;font-size:11px;" onclick="openRejectOrderModal('${o.id}')">🚫 رفض</button>
             </td>
           </tr>`).join("") || '<tr><td colspan="5">لا توجد طلبات معلقة</td></tr>'}</tbody></table>`;
       break;
@@ -249,12 +251,12 @@ function renderDashTabContent() {
             <td>${o.id}</td><td>${o.customerName}</td>
             <td><input type="number" value="${o.deliveryFee}" style="width:80px;margin:0;" onchange="updateOrderDeliveryFee('${o.id}',this.value)" /></td>
             <td>${o.paymentConfirmed?"✅ مدفوع":"⚠️ غير مؤكد"}</td>
-            <td style="display:flex;gap:5px;flex-wrap:wrap;">
-              <button class="btn3d btn-slate" style="padding:5px 9px;" onclick="previewOrderInvoice('${o.id}')">👁️ معاينة</button>
-              ${!o.paymentConfirmed ? `<button class="btn3d btn-gold" style="padding:5px 9px;" onclick="confirmOrderPayment('${o.id}')">💳 تأكيد الدفع</button>` : ""}
-              <button class="btn3d btn-blue" style="padding:5px 9px;" ${!o.paymentConfirmed?"disabled":""} onclick="printOrderInvoice('${o.id}','A4')">🖨️ A4 / PDF</button>
-              <button class="btn3d btn-purple" style="padding:5px 9px;" ${!o.paymentConfirmed?"disabled":""} onclick="printOrderInvoice('${o.id}','80mm')">🧾 حرارية</button>
-              <button class="btn3d btn-green" style="padding:5px 9px;" onclick="confirmOrderDelivered('${o.id}')">✅ تأكيد الاستلام</button>
+            <td style="display:flex;gap:4px;flex-wrap:wrap;">
+              <button class="btn3d btn-slate" style="padding:4px 8px;font-size:11px;" onclick="previewOrderInvoice('${o.id}')">👁️ معاينة</button>
+              ${!o.paymentConfirmed ? `<button class="btn3d btn-green" style="padding:4px 8px;font-size:11px;" onclick="markOrderPaid('${o.id}')">✅ تم الدفع</button>` : ""}
+              <button class="btn3d btn-blue" style="padding:4px 8px;font-size:11px;" onclick="printOrderInvoice('${o.id}','A4')">🖨️ طباعة</button>
+              <button class="btn3d btn-purple" style="padding:4px 8px;font-size:11px;" onclick="printOrderInvoice('${o.id}','80mm')">🧾 حرارية</button>
+              <button class="btn3d btn-red" style="padding:4px 8px;font-size:11px;" onclick="cancelOrderAction('${o.id}')">❌ ملغي</button>
             </td>
           </tr>`).join("") || '<tr><td colspan="5">لا توجد طلبات قيد التوصيل</td></tr>'}</tbody></table>`;
       break;
@@ -266,7 +268,63 @@ function renderDashTabContent() {
         <h3 style="margin-top:0;color:var(--accent);">🧾 كل الطلبات</h3>
         <input id="all-ord-q" placeholder="ابحث برقم الطلب أو اسم العميل..." value="${q}" oninput="renderDashTabContent()" style="max-width:340px;" />
         <table><thead><tr><th>رقم الطلب</th><th>العميل</th><th>الإجمالي</th><th>الحالة</th><th>الفاتورة</th></tr></thead>
-        <tbody>${list.map(o => `<tr><td>${o.id}</td><td>${o.customerName}</td><td>${(o.subtotal+o.deliveryFee).toFixed(2)} د.أ</td><td>${o.status}</td><td><button class="btn3d btn-slate" style="padding:5px 9px;" onclick="previewOrderInvoice('${o.id}')">👁️ عرض</button> <button class="btn3d btn-blue" style="padding:5px 9px;" onclick="printOrderInvoice('${o.id}','A4')">🖨️ طباعة</button></td></tr>`).join("")}</tbody></table>`;
+        <tbody>${list.map(o => {
+          const stLbl = o.status === "cancelled" ? "ملغي ❌" : o.status === "refunded" ? "مرجع ↩️" : o.paymentConfirmed ? "مدفوع ✅" : o.status === "pending" ? "معلق ⏳" : o.status;
+          return `<tr><td>${o.id}</td><td>${o.customerName}</td><td>${(o.subtotal+o.deliveryFee).toFixed(2)} د.أ</td><td>${stLbl}</td><td style="display:flex;gap:4px;flex-wrap:wrap;">
+            <button class="btn3d btn-slate" style="padding:4px 8px;font-size:11px;" onclick="previewOrderInvoice('${o.id}')">👁️ معاينة</button>
+            <button class="btn3d btn-blue" style="padding:4px 8px;font-size:11px;" onclick="printOrderInvoice('${o.id}','A4')">🖨️ طباعة</button>
+            ${(!o.paymentConfirmed && o.status !== "cancelled" && o.status !== "refunded") ? `<button class="btn3d btn-green" style="padding:4px 8px;font-size:11px;" onclick="markOrderPaid('${o.id}')">✅ تم الدفع</button>` : ""}
+            ${(o.status !== "cancelled" && o.status !== "refunded") ? `<button class="btn3d btn-red" style="padding:4px 8px;font-size:11px;" onclick="cancelOrderAction('${o.id}')">❌ ملغي</button>` : ""}
+          </td></tr>`;
+        }).join("")}</tbody></table>`;
+      break;
+    }
+    case "refunds": {
+      const rq = (document.getElementById("refund-ord-q")?.value || "").toLowerCase();
+      const eligible = (ACTIVE_STORE.orders || []).filter(o =>
+        o.status !== "cancelled" && o.status !== "refunded" &&
+        (!rq || o.id.toLowerCase().includes(rq) || (o.trackingNumber || "").toLowerCase().includes(rq) || (o.customerName || "").toLowerCase().includes(rq) || (o.customerPhone || "").includes(rq))
+      );
+      const reqs = ACTIVE_STORE.refundRequests || [];
+      box.innerHTML = `
+        <h3 style="margin-top:0;color:#c084fc;">↩️ إدارة الإرجاع (Refund)</h3>
+        <div class="glass3d" style="margin-bottom:16px;">
+          <h4 style="margin-top:0;color:var(--accent);">1️⃣ عمل طلب إرجاع من الإدارة (غير محتسب بالتقارير)</h4>
+          <input id="refund-ord-q" placeholder="🔍 ابحث برقم الطلب أو التتبع أو اسم العميل أو الهاتف..." value="${rq}" oninput="renderDashTabContent()" style="max-width:420px;" />
+          <label>سبب الإرجاع *</label>
+          <input id="refund-reason-inp" placeholder="مثال: استبدال / عيب مصنعي / رغبة العميل..." />
+          <table style="margin-top:10px;">
+            <thead><tr><th>تحديد</th><th>رقم الطلب</th><th>العميل</th><th>الإجمالي</th><th>الحالة</th></tr></thead>
+            <tbody>${eligible.map(o => `<tr>
+              <td><input type="checkbox" class="refund-chk" value="${o.id}" style="width:auto;" /></td>
+              <td>${o.id}</td><td>${o.customerName} (${o.customerPhone || "-"})</td>
+              <td>${(Number(o.subtotal||0)+Number(o.deliveryFee||0)).toFixed(2)} د.أ</td>
+              <td>${o.paymentConfirmed ? "مدفوع ✅" : "معلق ⏳"}</td>
+            </tr>`).join("") || '<tr><td colspan="5">لا توجد طلبات مطابقة</td></tr>'}</tbody>
+          </table>
+          <button class="btn3d btn-purple" style="margin-top:10px;" onclick="processAdminRefund()">↩️ تأكيد إرجاع الطلبات المحددة</button>
+        </div>
+
+        <div class="glass3d">
+          <h4 style="margin-top:0;color:var(--gold);">2️⃣ طلبات الإرجاع المقدمة من الزبائن (قرار المدير العام)</h4>
+          <table>
+            <thead><tr><th>رقم الطلب</th><th>العميل</th><th>السبب</th><th>المبلغ</th><th>الحالة</th><th>إجراءات</th></tr></thead>
+            <tbody>${reqs.map(r => `<tr>
+              <td>${r.orderId}</td>
+              <td>${r.customerName} (${r.customerPhone || "-"})</td>
+              <td>${r.reason}</td>
+              <td>${Number(r.total || 0).toFixed(2)} د.أ</td>
+              <td>${r.status === "approved" ? "مؤكد ↩️" : r.status === "rejected" ? "مرفوض ❌" : "بانتظار القرار ⏳"}</td>
+              <td style="display:flex;gap:4px;flex-wrap:wrap;">
+                <button class="btn3d btn-slate" style="padding:4px 8px;font-size:11px;" onclick="previewRefundRequestModal('${r.requestId}')">👁️ معاينة</button>
+                ${!isEmp && r.status === "pending" ? `
+                  <button class="btn3d btn-green" style="padding:4px 8px;font-size:11px;" onclick="decideRefundRequest('${r.requestId}', 'approved')">✅ تأكيد</button>
+                  <button class="btn3d btn-red" style="padding:4px 8px;font-size:11px;" onclick="decideRefundRequest('${r.requestId}', 'rejected')">❌ إلغاء</button>
+                ` : ""}
+              </td>
+            </tr>`).join("") || '<tr><td colspan="6">لا توجد طلبات إرجاع من الزبائن حالياً</td></tr>'}</tbody>
+          </table>
+        </div>`;
       break;
     }
     case "customers": {
@@ -363,7 +421,9 @@ function renderDashTabContent() {
       break;
     }
     case "reports": {
-      const delivered = ACTIVE_STORE.orders.filter(o => o.status === "delivered");
+      const delivered = ACTIVE_STORE.orders.filter(o => o.paymentConfirmed && o.status !== "cancelled" && o.status !== "refunded");
+      const cancelledList = ACTIVE_STORE.orders.filter(o => o.status === "cancelled");
+      const refundedList = ACTIVE_STORE.orders.filter(o => o.status === "refunded");
       const totalSales = delivered.reduce((s, o) => s + Number(o.subtotal || 0), 0);
       const totalUnits = delivered.reduce((s, o) => s + o.items.reduce((x, i) => x + i.qty, 0), 0);
       const totalPurch = (ACTIVE_STORE.purchases || []).reduce((s, p) => s + Number(p.amount || 0), 0);
@@ -397,6 +457,10 @@ function renderDashTabContent() {
           <button class="btn3d btn-green" onclick="openPeriodReport('yearly')">📆 تقرير سنوي</button>
           <button class="btn3d btn-slate" onclick="openPeriodReport('custom')">🛠️ تقرير حسب الطلب (من - إلى)</button>
           <button class="btn3d btn-gold" onclick="openPeriodReport('eod')">🌙 طباعة تقرير نهاية اليوم</button>
+        </div>
+        <div class="grid2" style="margin-bottom:14px;">
+          <div class="glass3d" style="border-color:rgba(239,68,68,0.4);"><strong>الطلبات الملغاة (دون تأثير على الأرباح/المخزون):</strong><br><span style="font-size:18px;color:#fca5a5;">${cancelledList.length} طلب ملغي</span></div>
+          <div class="glass3d" style="border-color:rgba(192,132,252,0.4);"><strong>الطلبات المرجعة (Refunded — غير محتسبة):</strong><br><span style="font-size:18px;color:#d8b4fe;">${refundedList.length} طلب مرجع</span></div>
         </div>
         <h4>📈 أداء المنتجات التفصيلي</h4>
         <table><thead><tr><th>المنتج</th><th>الوحدات المباعة</th><th>الإيرادات</th></tr></thead>
@@ -923,7 +987,7 @@ async function uploadCustomFont(inp) {
 }
 
 function previewReportModal() {
-  const delivered = ACTIVE_STORE.orders.filter(o => o.status === "delivered");
+  const delivered = ACTIVE_STORE.orders.filter(o => o.paymentConfirmed && o.status !== "cancelled" && o.status !== "refunded");
   const total = delivered.reduce((s, o) => s + Number(o.subtotal || 0), 0);
   const root = document.getElementById("app-modal-root");
   root.innerHTML = `<div class="modal-overlay"><div class="modal-box"><h3 style="color:var(--accent);margin-top:0;">👁️ معاينة التقرير</h3><p>المتجر: ${ACTIVE_STORE.nameAr} (${ACTIVE_STORE.storeId})<br>عدد الطلبات المسلمة: ${delivered.length}<br>إجمالي المبيعات: ${total.toFixed(2)} د.أ</p><button class="btn3d btn-blue" onclick="printReportWindow('تقرير المتجر')">🖨️ طباعة / PDF</button> <button class="btn3d btn-red" onclick="closeAppModal()">إغلاق</button></div></div>`;
@@ -1108,7 +1172,7 @@ async function saveStoreInfo() {
 }
 
 function printReportWindow(title) {
-  const delivered = ACTIVE_STORE.orders.filter(o => o.status === "delivered");
+  const delivered = ACTIVE_STORE.orders.filter(o => o.paymentConfirmed && o.status !== "cancelled" && o.status !== "refunded");
   const total = delivered.reduce((s, o) => s + Number(o.subtotal || 0), 0);
   const purch = (ACTIVE_STORE.purchases || []).reduce((s, p) => s + Number(p.amount || 0), 0);
   const net = total - purch;
@@ -1169,15 +1233,35 @@ async function handleImportDb() {
   const f = document.getElementById("db-imp-file").files[0];
   const pass = document.getElementById("db-imp-pass").value;
   if (!f || !pass) return show3DAlert("تنبيه", "اختر ملف .ssdb وأدخل كلمة السر.", "warning");
+  const root = document.getElementById("app-modal-root");
+  root.innerHTML = `
+    <div class="modal-overlay"><div class="modal-box" style="max-width:520px;border:2px solid #38bdf8;">
+      <h3 style="margin-top:0;color:#38bdf8;">💾 جاري تحميل واستيراد قاعدة البيانات...</h3>
+      <div style="background:#020617;border-radius:10px;height:14px;overflow:hidden;border:1px solid #334155;margin:10px 0;">
+        <div id="db-imp-bar" style="width:15%;height:100%;background:linear-gradient(90deg,#0284c7,#10b981);transition:width .3s;"></div>
+      </div>
+      <div id="db-imp-log" style="font-family:monospace;font-size:12px;color:#34d399;background:#020617;padding:10px;border-radius:10px;min-height:80px;">⏳ جاري قراءة ملف قاعدة البيانات...</div>
+    </div></div>`;
   try {
+    const bar = document.getElementById("db-imp-bar");
+    const log = document.getElementById("db-imp-log");
     const text = await f.text();
+    if (bar) bar.style.width = "45%";
+    if (log) log.innerHTML += "<br>🔓 جاري فك التشفير والتحقق من سلامة الجداول...";
+    await new Promise(r => setTimeout(r, 450));
     const storeData = await importEncryptedDatabase(text, pass);
+    if (bar) bar.style.width = "80%";
+    if (log) log.innerHTML += "<br>☁️ جاري تحميل السجلات والمنتجات والطلبات إلى المتجر...";
     ACTIVE_STORE = storeData;
     await saveState(ACTIVE_STORE);
-    show3DAlert("تم الاستيراد", "تم استيراد قاعدة البيانات بنجاح!", "success");
+    if (bar) bar.style.width = "100%";
+    await new Promise(r => setTimeout(r, 350));
+    closeAppModal();
+    show3DAlert("تم تحميل قاعدة البيانات", "تم استيراد وتحميل قاعدة البيانات بنجاح!", "success");
     location.reload();
   } catch (e) {
-    show3DAlert("فشل الاستيراد", "كلمة المرور خاطئة أو الملف تالف!", "error");
+    closeAppModal();
+    show3DAlert("فشل التحميل", "كلمة المرور خاطئة أو الملف تالف!", "error");
   }
 }
 
@@ -1468,7 +1552,7 @@ function openPeriodReport(period) {
 }
 
 function printFormattedReport(title, count, total, paper) {
-  const delivered = ACTIVE_STORE.orders.filter(o => o.status === "delivered");
+  const delivered = ACTIVE_STORE.orders.filter(o => o.paymentConfirmed && o.status !== "cancelled" && o.status !== "refunded");
   const purch = (ACTIVE_STORE.purchases || []).reduce((s, p) => s + Number(p.amount || 0), 0);
   const net = Number(total || 0) - purch;
   const summaryHtml = `
@@ -1818,4 +1902,105 @@ async function saveAiGeminiKey() {
   ACTIVE_STORE.aiAssistant.geminiApiKey = (document.getElementById("ai-gemini-key")?.value || "").trim();
   await saveState(ACTIVE_STORE);
   show3DAlert("تم الحفظ", ACTIVE_STORE.aiAssistant.geminiApiKey ? "تم تفعيل مفتاح Gemini API للمساعد الذكي وروبوت الإدارة!" : "تم مسح المفتاح والاعتماد على المحرك الذكي المدمج.", "success");
+}
+
+
+function deductOrderStock(o) {
+  if (!o || o.stockDeducted) return;
+  (o.items || []).forEach(ci => {
+    const pr = (ACTIVE_STORE.products || []).find(x => x.id === ci.productId);
+    if (pr) pr.stock = Math.max(0, Number(pr.stock || 0) - Number(ci.qty || 1));
+  });
+  o.stockDeducted = true;
+}
+
+function restoreOrderStock(o) {
+  if (!o || !o.stockDeducted) return;
+  (o.items || []).forEach(ci => {
+    const pr = (ACTIVE_STORE.products || []).find(x => x.id === ci.productId);
+    if (pr) pr.stock = Number(pr.stock || 0) + Number(ci.qty || 1);
+  });
+  o.stockDeducted = false;
+}
+
+async function markOrderPaid(oid) {
+  const o = (ACTIVE_STORE.orders || []).find(x => x.id === oid);
+  if (!o) return;
+  o.paymentConfirmed = true;
+  o.paidAt = new Date().toISOString();
+  if (o.status === "pending" || o.status === "approved_delivery") o.status = "delivered";
+  deductOrderStock(o);
+  await saveState(ACTIVE_STORE);
+  if (typeof renderStoreProducts === "function") renderStoreProducts();
+  renderDashTabContent();
+  show3DAlert("تم الدفع", "تم تأكيد الدفع، احتساب الطلب ضمن المبيعات، وطرح الكمية من المخزون.", "success");
+}
+
+async function cancelOrderAction(oid) {
+  if (!(await show3DConfirm("تأكيد الإلغاء", "هل تريد إلغاء هذا الطلب؟ سيظهر في التقارير كملغي دون أي تأثير على الكميات أو الأرباح."))) return;
+  const o = (ACTIVE_STORE.orders || []).find(x => x.id === oid);
+  if (!o) return;
+  o.status = "cancelled";
+  o.paymentConfirmed = false;
+  o.cancelledAt = new Date().toISOString();
+  restoreOrderStock(o);
+  await saveState(ACTIVE_STORE);
+  if (typeof renderStoreProducts === "function") renderStoreProducts();
+  renderDashTabContent();
+  show3DAlert("تم الإلغاء", "تم إلغاء الطلب وإظهاره كملغي في التقارير دون التأثير على المخزون أو الأرباح.", "info");
+}
+
+async function processAdminRefund() {
+  const chks = Array.from(document.querySelectorAll(".refund-chk:checked")).map(c => c.value);
+  const reason = (document.getElementById("refund-reason-inp")?.value || "").trim() || "إرجاع إداري";
+  if (!chks.length) return show3DAlert("تنبيه", "يرجى تحديد طلب واحد على الأقل.", "warning");
+  chks.forEach(oid => {
+    const o = (ACTIVE_STORE.orders || []).find(x => x.id === oid);
+    if (!o) return;
+    o.status = "refunded";
+    o.paymentConfirmed = false;
+    o.refundReason = reason;
+    o.refundedAt = new Date().toISOString();
+    restoreOrderStock(o);
+  });
+  await saveState(ACTIVE_STORE);
+  if (typeof renderStoreProducts === "function") renderStoreProducts();
+  renderDashTabContent();
+  show3DAlert("تم الإرجاع", `تم تسجيل (${chks.length}) طلب كمرجع ولن يتم احتسابه في الأرباح.`, "success");
+}
+
+function previewRefundRequestModal(reqId) {
+  const r = (ACTIVE_STORE.refundRequests || []).find(x => x.requestId === reqId);
+  if (!r) return;
+  const o = (ACTIVE_STORE.orders || []).find(x => x.id === r.orderId);
+  const itemsHtml = o ? (o.items || []).map(i => `<li>${i.nameAr} × ${i.qty} — ${(i.price * i.qty).toFixed(2)} د.أ</li>`).join("") : "";
+  openAppModal(`
+    <h3 style="margin-top:0;color:#c084fc;">👁️ معاينة تفاصيل طلب الإرجاع (${r.orderId})</h3>
+    <p><strong>العميل:</strong> ${r.customerName} | <strong>الهاتف:</strong> ${r.customerPhone || "-"}</p>
+    <p><strong>سبب الإرجاع:</strong> ${r.reason}</p>
+    <p><strong>الإجمالي:</strong> ${Number(r.total || 0).toFixed(2)} د.أ</p>
+    ${itemsHtml ? `<ul>${itemsHtml}</ul>` : ""}
+    <button class="btn3d btn-slate" onclick="closeAppModal()">إغلاق</button>
+  `);
+}
+
+async function decideRefundRequest(reqId, decision) {
+  const r = (ACTIVE_STORE.refundRequests || []).find(x => x.requestId === reqId);
+  if (!r) return;
+  r.status = decision;
+  r.decidedAt = new Date().toISOString();
+  if (decision === "approved") {
+    const o = (ACTIVE_STORE.orders || []).find(x => x.id === r.orderId);
+    if (o) {
+      o.status = "refunded";
+      o.paymentConfirmed = false;
+      o.refundReason = r.reason;
+      o.refundedAt = new Date().toISOString();
+      restoreOrderStock(o);
+    }
+  }
+  await saveState(ACTIVE_STORE);
+  if (typeof renderStoreProducts === "function") renderStoreProducts();
+  renderDashTabContent();
+  show3DAlert("تم التنفيذ", decision === "approved" ? "تم تأكيد الإرجاع وإعادة المخزون." : "تم رفض وإلغاء طلب التعويض/الإرجاع.", "info");
 }

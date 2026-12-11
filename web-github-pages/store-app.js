@@ -957,17 +957,14 @@ async function completeCheckout(subtotal, deliveryFee) {
     deliveryFee,
     paymentMethod: payMethod,
     paymentProof: proofImg,
-    paymentConfirmed: payMethod === "cod",
+    paymentConfirmed: false,
+    stockDeducted: false,
     status: "pending",
     rejectedBy: "",
     rejectReason: "",
     createdAt: new Date().toISOString()
   };
-  // Deduct stock
-  selectedItems.forEach(ci => {
-    const pr = ACTIVE_STORE.products.find(x => x.id === ci.productId);
-    if (pr && pr.stock > 0) pr.stock = Math.max(0, pr.stock - ci.qty);
-  });
+  // Stock is held without deduction until Paid is confirmed in dashboard
   ACTIVE_STORE.orders.unshift(ord);
   CART = CART.filter(c => c.selected === false);
   document.getElementById("cart-count").textContent = String(CART.length);
@@ -999,8 +996,12 @@ function openCustomerProfileModal() {
       <hr style="border-color:#1e293b;margin:16px 0;">
       <h4 style="margin:0 0 8px;color:var(--gold);">📦 سجل طلباتي وتتبعها</h4>
       <table>
-        <thead><tr><th>رقم الطلب</th><th>رقم التتبع</th><th>الإجمالي</th><th>الحالة</th></tr></thead>
-        <tbody>${myOrders.map(o => `<tr><td>${o.id}</td><td style="font-family:monospace;">${o.trackingNumber}</td><td>${formatPrice(o.subtotal+o.deliveryFee, CURRENT_LANG)}</td><td>${o.status}</td></tr>`).join("") || '<tr><td colspan="4">لا توجد طلبات</td></tr>'}</tbody>
+        <thead><tr><th>رقم الطلب</th><th>رقم التتبع</th><th>الإجمالي</th><th>الحالة</th><th>إرجاع</th></tr></thead>
+        <tbody>${myOrders.map(o => {
+          const stLbl = o.status === "cancelled" ? "ملغي" : o.status === "refunded" ? "مرجع" : o.status === "delivered" ? "تم التسليم" : o.status === "rejected" ? "مرفوض" : "قيد المتابعة";
+          const canRefund = o.status !== "cancelled" && o.status !== "refunded" && o.status !== "rejected";
+          return `<tr><td>${o.id}</td><td style="font-family:monospace;">${o.trackingNumber}</td><td>${formatPrice(o.subtotal+o.deliveryFee, CURRENT_LANG)}</td><td>${stLbl}</td><td>${canRefund ? `<button class="btn3d btn-purple" style="padding:3px 7px;font-size:11px;" onclick="openCustomerRefundModal('${o.id}')">↩️ طلب إرجاع</button>` : "-"}</td></tr>`;
+        }).join("") || '<tr><td colspan="5">لا توجد طلبات</td></tr>'}</tbody>
       </table>
     </div></div>`;
 }
@@ -2177,4 +2178,42 @@ function openAppDownloadModal() {
       </div>
     </div>
   `);
+}
+
+
+function openCustomerRefundModal(oid) {
+  const o = (ACTIVE_STORE.orders || []).find(x => x.id === oid);
+  if (!o) return;
+  openAppModal(`
+    <h3 style="margin-top:0;color:var(--purple);">↩️ تقديم طلب إرجاع للطلب (${o.id})</h3>
+    <p style="font-size:13px;color:var(--muted);">سيتم إرسال طلب الإرجاع للمدير العام للمراجعة واتخاذ القرار.</p>
+    <label>سبب الإرجاع *</label>
+    <textarea id="cust-ref-reason" rows="3" placeholder="اكتب سبب الإرجاع أو التعويض بالتفصيل..."></textarea>
+    <div style="display:flex;gap:8px;margin-top:12px;">
+      <button class="btn3d btn-green" onclick="submitCustomerRefundRequest('${o.id}')">📤 إرسال طلب الإرجاع</button>
+      <button class="btn3d btn-slate" onclick="openCustomerProfileModal()">↩️ رجوع</button>
+    </div>
+  `);
+}
+
+async function submitCustomerRefundRequest(oid) {
+  const reason = (document.getElementById("cust-ref-reason")?.value || "").trim();
+  if (!reason) return show3DAlert("تنبيه", "يرجى كتابة سبب الإرجاع.", "warning");
+  const o = (ACTIVE_STORE.orders || []).find(x => x.id === oid);
+  if (!o) return;
+  ACTIVE_STORE.refundRequests = ACTIVE_STORE.refundRequests || [];
+  ACTIVE_STORE.refundRequests.unshift({
+    requestId: "REF-" + Date.now(),
+    orderId: o.id,
+    customerId: CURRENT_USER?.id || o.customerId,
+    customerName: CURRENT_USER?.name || o.customerName,
+    customerPhone: CURRENT_USER?.phone || o.customerPhone,
+    total: Number(o.subtotal || 0) + Number(o.deliveryFee || 0),
+    reason,
+    status: "pending",
+    createdAt: new Date().toISOString()
+  });
+  await saveState(ACTIVE_STORE);
+  closeAppModal();
+  show3DAlert("تم الإرسال", "تم إرسال طلب الإرجاع للمدير العام للمراجعة.", "success");
 }
