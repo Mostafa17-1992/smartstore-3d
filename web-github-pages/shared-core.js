@@ -619,6 +619,7 @@ function buildBarcode1DSvg(text) {
 }
 
 function buildInvoiceHTML(store, order, paperSize = "A4") {
+  const isEn = (typeof CURRENT_LANG !== "undefined" && CURRENT_LANG === "en");
   const tpl = INVOICE_TEMPLATES[(store.invoiceTemplateId || 1) - 1] || INVOICE_TEMPLATES[0];
   const isThermal = paperSize === "80mm";
   const widthCss = isThermal ? "80mm" : "210mm";
@@ -631,82 +632,91 @@ function buildInvoiceHTML(store, order, paperSize = "A4") {
   const isRefunded = order.status === "refunded";
   const isCodUnpaid = order.paymentMethod === "cod" && !order.paymentConfirmed;
   const paidNote = isCancelled
-    ? `<div style="background:#fee2e2;color:#991b1b;padding:8px;border-radius:6px;font-weight:bold;margin:8px 0;text-align:center;">❌ طلب ملغي (غير مدفوع)</div>`
+    ? `<div style="background:#fee2e2;color:#991b1b;padding:8px;border-radius:6px;font-weight:bold;margin:8px 0;text-align:center;">${isEn ? "❌ Cancelled Order (Unpaid)" : "❌ طلب ملغي (غير مدفوع)"}</div>`
     : isRefunded
-    ? `<div style="background:#f3e8ff;color:#6b21a8;padding:8px;border-radius:6px;font-weight:bold;margin:8px 0;text-align:center;">↩️ طلب مرجع (Refunded)</div>`
+    ? `<div style="background:#f3e8ff;color:#6b21a8;padding:8px;border-radius:6px;font-weight:bold;margin:8px 0;text-align:center;">${isEn ? "↩️ Refunded Order" : "↩️ طلب مرجع (Refunded)"}</div>`
     : order.paymentConfirmed
-    ? `<div style="background:#dcfce7;color:#166534;padding:8px;border-radius:6px;font-weight:bold;margin:8px 0;text-align:center;">✅ مدفوع — طريقة الدفع: ${pmLabel}</div>`
+    ? `<div style="background:#dcfce7;color:#166534;padding:8px;border-radius:6px;font-weight:bold;margin:8px 0;text-align:center;">${isEn ? "✅ Paid — Payment Method:" : "✅ مدفوع — طريقة الدفع:"} ${pmLabel}</div>`
     : isCodUnpaid
-    ? `<div style="background:#fef3c7;color:#92400e;padding:8px;border-radius:6px;font-weight:bold;margin:8px 0;text-align:center;">💵 غير مدفوع — الدفع عند الاستلام (COD)</div>`
-    : `<div style="background:#fef3c7;color:#92400e;padding:8px;border-radius:6px;font-weight:bold;margin:8px 0;text-align:center;">💵 غير مدفوع — طريقة الدفع: ${pmLabel}</div>`;
+    ? `<div style="background:#fef3c7;color:#92400e;padding:8px;border-radius:6px;font-weight:bold;margin:8px 0;text-align:center;">${isEn ? "💵 Unpaid — Cash on Delivery (COD)" : "💵 غير مدفوع — الدفع عند الاستلام (COD)"}</div>`
+    : `<div style="background:#fef3c7;color:#92400e;padding:8px;border-radius:6px;font-weight:bold;margin:8px 0;text-align:center;">${isEn ? "💵 Unpaid — Payment Method:" : "💵 غير مدفوع — طريقة الدفع:"} ${pmLabel}</div>`;
 
   const qrSize = isThermal ? 76 : 96;
   const qrUrl = getQrCodeUrl(order.id, qrSize);
   const rows = (order.items || []).map((it, idx) => `
     <tr>
       <td style="padding:6px;border-bottom:1px solid #e2e8f0;">${idx + 1}</td>
-      <td style="padding:6px;border-bottom:1px solid #e2e8f0;">${it.nameAr} ${it.variant ? `(${it.variant})` : ""}</td>
+      <td style="padding:6px;border-bottom:1px solid #e2e8f0;">${isEn ? (it.nameEn || it.nameAr) : it.nameAr} ${it.variant ? `(${it.variant})` : ""}</td>
       <td style="padding:6px;border-bottom:1px solid #e2e8f0;">${it.qty}</td>
       <td style="padding:6px;border-bottom:1px solid #e2e8f0;">${(Number(it.price || 0) * Number(it.qty || 1)).toFixed(2)} JOD</td>
     </tr>
   `).join("");
 
-  return `<!DOCTYPE html><html dir="rtl" lang="ar"><head><meta charset="UTF-8"><title>فاتورة #${order.id}</title>
+  const storeTitle = isEn ? (store.nameEn || store.nameAr) : store.nameAr;
+  const dir = isEn ? "ltr" : "rtl";
+  const thAlign = isEn ? "left" : "right";
+  const rightAlign = isEn ? "right" : "left";
+
+  return `<!DOCTYPE html><html dir="${dir}" lang="${isEn ? "en" : "ar"}"><head><meta charset="UTF-8"><title>${isEn ? "Invoice" : "فاتورة"} #${order.id}</title>
   <style>
     @page { size: ${isThermal ? "80mm auto" : "A4"}; margin: ${isThermal ? "4mm" : "12mm"}; }
     body { font-family: 'Cairo', Arial, sans-serif; width: ${widthCss}; margin: 0 auto; color: #0f172a; font-size: ${isThermal ? "11px" : "13px"}; }
     .hdr { border-bottom: 3px solid ${tpl.accent}; padding-bottom: 10px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
     table { width: 100%; border-collapse: collapse; margin-top: 10px; }
-    th { background: ${tpl.accent}; color: #fff; padding: 7px; text-align: right; }
+    th { background: ${tpl.accent}; color: #fff; padding: 7px; text-align: ${thAlign}; }
     .tot { margin-top: 12px; border-top: 2px solid #cbd5e1; padding-top: 8px; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
   </style></head><body>
     <div class="hdr">
       <div>
         ${store.logo ? `<img src="${store.logo}" style="max-height:55px;margin-bottom:4px;"><br>` : ""}
-        <strong style="font-size:16px;color:${tpl.accent};">${store.nameAr}</strong><br>
+        <strong style="font-size:16px;color:${tpl.accent};">${storeTitle}</strong><br>
         <small>Store ID: ${store.storeId} | ${store.phone || ""}</small>
       </div>
-      <div style="text-align:left;">
-        <strong>فاتورة رقم: ${order.id}</strong><br>
-        <small>التتبع: ${order.trackingNumber || order.id}</small><br>
-        <small>${new Date(order.createdAt || Date.now()).toLocaleString("ar-JO")}</small>
+      <div style="text-align:${rightAlign};">
+        <strong>${isEn ? "Invoice #:" : "فاتورة رقم:"} ${order.id}</strong><br>
+        <small>${isEn ? "Tracking:" : "التتبع:"} ${order.trackingNumber || order.id}</small><br>
+        <small>${new Date(order.createdAt || Date.now()).toLocaleString(isEn ? "en-US" : "ar-JO")}</small>
       </div>
     </div>
-    <p><strong>العميل:</strong> ${order.customerName} | <strong>الهاتف:</strong> ${order.customerPhone || "-"}<br>
-    <strong>العنوان:</strong> ${order.country || ""} ${order.city ? "- " + order.city : ""}</p>
+    <p><strong>${isEn ? "Customer:" : "العميل:"}</strong> ${order.customerName} | <strong>${isEn ? "Phone:" : "الهاتف:"}</strong> ${order.customerPhone || "-"}<br>
+    <strong>${isEn ? "Address:" : "العنوان:"}</strong> ${order.country || ""} ${order.city ? "- " + order.city : ""}</p>
     ${paidNote}
     <table>
-      <thead><tr><th>#</th><th>المنتج</th><th>الكمية</th><th>الإجمالي</th></tr></thead>
+      <thead><tr><th>#</th><th>${isEn ? "Product" : "المنتج"}</th><th>${isEn ? "Qty" : "الكمية"}</th><th>${isEn ? "Total" : "الإجمالي"}</th></tr></thead>
       <tbody>${rows}</tbody>
     </table>
     <div class="tot">
       <div>
-        <div>المجموع الفرعي: <strong>${subtotal.toFixed(2)} JOD</strong></div>
-        <div>قيمة التوصيل: <strong>${delivery.toFixed(2)} JOD</strong></div>
-        <div style="font-size:16px;color:${tpl.accent};margin-top:4px;">المجموع الكلي: <strong>${total.toFixed(2)} JOD</strong></div>
+        <div>${isEn ? "Subtotal:" : "المجموع الفرعي:"} <strong>${subtotal.toFixed(2)} JOD</strong></div>
+        <div>${isEn ? "Delivery Fee:" : "قيمة التوصيل:"} <strong>${delivery.toFixed(2)} JOD</strong></div>
+        <div style="font-size:16px;color:${tpl.accent};margin-top:4px;">${isEn ? "Grand Total:" : "المجموع الكلي:"} <strong>${total.toFixed(2)} JOD</strong></div>
       </div>
       <div style="text-align:center;">
         <img src="${qrUrl}" alt="QR ${order.id}" width="${qrSize}" height="${qrSize}" style="border:1px solid #cbd5e1;border-radius:6px;padding:2px;background:#fff;" /><br>
         <small style="font-family:monospace;font-size:10px;">QR: ${order.id}</small>
       </div>
     </div>
-    <p style="margin-top:14px;font-size:11px;color:#475569;border-top:1px dashed #cbd5e1;padding-top:6px;">${store.invoiceNotes || ""}<br>حقوق الطباعة والنشر محفوظة للمهندس مصطفى الفحماوي | 962787774183</p>
+    <p style="margin-top:14px;font-size:11px;color:#475569;border-top:1px dashed #cbd5e1;padding-top:6px;">${store.invoiceNotes || ""}<br>${isEn ? "All Rights Reserved to Eng. Mustafa Al-Fahmawi | 962787774183" : "حقوق الطباعة والنشر محفوظة للمهندس مصطفى الفحماوي | 962787774183"}</p>
   </body></html>`;
 }
 
-
 function buildReportHTML(store, title, summaryRowsHtml, tableHtml, paperSize = "A4") {
+  const isEn = (typeof CURRENT_LANG !== "undefined" && CURRENT_LANG === "en");
   const tpl = INVOICE_TEMPLATES[(store.invoiceTemplateId || 1) - 1] || INVOICE_TEMPLATES[0];
   const isThermal = paperSize === "80mm";
   const widthCss = isThermal ? "80mm" : "210mm";
-  return `<!DOCTYPE html><html dir="rtl" lang="ar"><head><meta charset="UTF-8"><title>${title}</title>
+  const dir = isEn ? "ltr" : "rtl";
+  const thAlign = isEn ? "left" : "right";
+  const rightAlign = isEn ? "right" : "left";
+  const storeTitle = isEn ? (store.nameEn || store.nameAr) : store.nameAr;
+  return `<!DOCTYPE html><html dir="${dir}" lang="${isEn ? "en" : "ar"}"><head><meta charset="UTF-8"><title>${title}</title>
   <style>
     @page { size: ${isThermal ? "80mm auto" : "A4"}; margin: ${isThermal ? "4mm" : "12mm"}; }
     body { font-family: 'Cairo', Arial, sans-serif; width: ${widthCss}; margin: 0 auto; color: #0f172a; font-size: ${isThermal ? "11px" : "13px"}; }
     .inv-frame { border: 2px solid ${tpl.accent}; border-radius: 10px; padding: ${isThermal ? "8px" : "16px"}; background: #fff; }
     .hdr { border-bottom: 3px solid ${tpl.accent}; padding-bottom: 10px; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
     table { width: 100%; border-collapse: collapse; margin-top: 10px; }
-    th { background: ${tpl.accent}; color: #fff; padding: 7px; text-align: right; }
+    th { background: ${tpl.accent}; color: #fff; padding: 7px; text-align: ${thAlign}; }
     td { padding: 6px; border-bottom: 1px solid #e2e8f0; }
     .tot { margin-top: 12px; border-top: 2px solid #cbd5e1; padding-top: 8px; }
   </style></head><body>
@@ -714,17 +724,17 @@ function buildReportHTML(store, title, summaryRowsHtml, tableHtml, paperSize = "
       <div class="hdr">
         <div>
           ${store.logo ? `<img src="${store.logo}" style="max-height:55px;margin-bottom:4px;border-radius:8px;"><br>` : ""}
-          <strong style="font-size:16px;color:${tpl.accent};">${store.nameAr}</strong><br>
+          <strong style="font-size:16px;color:${tpl.accent};">${storeTitle}</strong><br>
           <small>Store ID: ${store.storeId} | ${store.phone || ""}</small>
         </div>
-        <div style="text-align:left;">
+        <div style="text-align:${rightAlign};">
           <strong style="color:${tpl.accent};">${title}</strong><br>
-          <small>${new Date().toLocaleString("ar-JO")}</small>
+          <small>${new Date().toLocaleString(isEn ? "en-US" : "ar-JO")}</small>
         </div>
       </div>
       <div class="tot">${summaryRowsHtml}</div>
       ${tableHtml || ""}
-      <p style="margin-top:14px;font-size:11px;color:#475569;border-top:1px dashed #cbd5e1;padding-top:6px;">${store.invoiceNotes || ""}<br>حقوق الطباعة والنشر محفوظة للمهندس مصطفى الفحماوي | 962787774183</p>
+      <p style="margin-top:14px;font-size:11px;color:#475569;border-top:1px dashed #cbd5e1;padding-top:6px;">${store.invoiceNotes || ""}<br>${isEn ? "All Rights Reserved to Eng. Mustafa Al-Fahmawi | 962787774183" : "حقوق الطباعة والنشر محفوظة للمهندس مصطفى الفحماوي | 962787774183"}</p>
     </div>
   </body></html>`;
 }
@@ -1143,12 +1153,15 @@ function smartAutoScrollTo(target) {
   const el = typeof target === "string" ? document.getElementById(target) : target;
   if (!el) return;
   const doScroll = () => {
-    const rect = el.getBoundingClientRect();
-    const top = rect.top + window.scrollY - 12;
-    window.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+    try {
+      el.scrollIntoView({ behavior: "smooth", block: "start" });
+      const top = Math.max(0, el.getBoundingClientRect().top + (window.scrollY || document.documentElement.scrollTop || 0) - 10);
+      window.scrollTo({ top, behavior: "smooth" });
+    } catch (e) {}
   };
   requestAnimationFrame(() => {
     doScroll();
-    setTimeout(doScroll, 80);
+    setTimeout(doScroll, 90);
+    setTimeout(doScroll, 220);
   });
 }

@@ -44,7 +44,13 @@ function toggleDashboardView(showDash) {
   }
   document.getElementById("storefront-view").classList.toggle("hidden", showDash);
   document.getElementById("dashboard-view").classList.toggle("hidden", !showDash);
-  if (showDash) { renderDashboard(); refreshActiveStoreFromCloud(); }
+  if (showDash) {
+    renderDashboard();
+    refreshActiveStoreFromCloud();
+    if (typeof smartAutoScrollTo === "function") smartAutoScrollTo("dashboard-view");
+  } else {
+    if (typeof smartAutoScrollTo === "function") smartAutoScrollTo("storefront-view");
+  }
 }
 
 function isStoreSubscriptionValid() {
@@ -102,16 +108,16 @@ function renderDashboard() {
 }
 
 function renderDashTabContent() {
-  setTimeout(() => { const b = document.getElementById("dash-tab-content"); if (b && typeof translateDomForLang === "function" && CURRENT_LANG === "en") translateDomForLang(b, "en"); }, 10);
+  setTimeout(() => { const b = document.getElementById("dash-content-area"); if (b && typeof translateDomForLang === "function" && CURRENT_LANG === "en") translateDomForLang(b, "en"); }, 10);
   const box = document.getElementById("dash-content-area");
   const isEmp = CURRENT_USER.role === "employee";
 
   switch (ACTIVE_DASH_TAB) {
     case "products": {
-      const catOpts = ACTIVE_STORE.categories.map(c => `<option value="${c.id}">${c.nameAr}</option>`).join("");
+      const catOpts = ACTIVE_STORE.categories.map(c => `<option value="${c.id}">${CURRENT_LANG==="en"?(c.nameEn||c.nameAr):c.nameAr}</option>`).join("");
       const prodRows = ACTIVE_STORE.products.map((p, idx) => `
         <tr>
-          <td>${p.id}</td><td>${p.nameAr}</td><td>${p.price} / ${p.discountPrice||"-"}</td><td>${p.stock}</td>
+          <td>${p.id}</td><td>${CURRENT_LANG==="en"?(p.nameEn||p.nameAr):p.nameAr}</td><td>${p.price} / ${p.discountPrice||"-"}</td><td>${p.stock}</td>
           <td style="display:flex;gap:6px;flex-wrap:wrap;">
             <button class="btn3d btn-blue" style="padding:5px 10px;" onclick="editProductForm(${idx})">✏️ تعديل</button>
             ${!isEmp ? `<button class="btn3d btn-red" style="padding:5px 10px;" onclick="deleteProduct(${idx})">🗑️ حذف</button>` : ""}
