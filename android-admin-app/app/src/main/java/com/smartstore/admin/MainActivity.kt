@@ -10,7 +10,13 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.result.contract.ActivityResultContracts
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import androidx.appcompat.app.AppCompatActivity
+import com.google.firebase.messaging.FirebaseMessaging
 
 /**
  * SmartStore 3D - Admin & Staff Universal Android App
@@ -41,8 +47,7 @@ class MainActivity : AppCompatActivity() {
         settings.useWideViewPort = true
         settings.loadWithOverviewMode = true
         settings.setSupportZoom(false)
-        settings.cacheMode = WebSettings.LOAD_NO_CACHE
-        webView.clearCache(true)
+        settings.cacheMode = WebSettings.LOAD_DEFAULT
 
         webView.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
@@ -82,7 +87,15 @@ class MainActivity : AppCompatActivity() {
         }
 
         val storeId = intent.getStringExtra("STORE_ID") ?: "ST-1001"
-        webView.loadUrl("$githubPagesUrl?store=$storeId&mode=admin&_t=${System.currentTimeMillis()}")
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1001)
+        }
+        try {
+            FirebaseMessaging.getInstance().subscribeToTopic("admin_${storeId}")
+        } catch (_: Exception) {}
+        webView.loadUrl("$githubPagesUrl?store=$storeId&mode=admin")
     }
 
     override fun onBackPressed() {
