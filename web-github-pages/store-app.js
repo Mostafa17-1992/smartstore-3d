@@ -73,6 +73,12 @@ function changeLang(lang) {
 }
 
 const EN_PHRASE_MAP = [
+  ["خصّص صلاحيات كل فئة؛ وعند تطبيق الصلاحيات تصبح هي الصلاحيات الافتراضية لجميع أعضاء الفئة ما لم يقم المدير العام بتعديل صلاحيات مستخدم معين بشكل خاص.", "Customize permissions per category; once applied, they become the default permissions for all category members unless overridden for a specific user by the GM."],
+  ["القسم الأول: قائمة إضافة أو تعديل فئة", "Section 1: Add or Edit Category List"],
+  ["القسم الثاني: صلاحيات الفئات", "Section 2: Category Permissions"],
+  ["فئات-صلاحيات للمستخدمين", "User Categories & Permissions"],
+  ["تطبيق الصلاحيات", "Apply Permissions"],
+  ["إضافة فئة", "Add Category"],
   ["أزرار التواصل والسوشال ميديا (أسفل المتجر — تفعيل / تعطيل)", "Contact & Social Media Buttons (Store Footer — Enable / Disable)"],
   ["حفظ معلومات المتجر والتواصل", "Save Store Info & Contacts"],
   ["روابط تحميل التطبيقات", "App Download Links"],

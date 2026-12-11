@@ -14,7 +14,7 @@ const DASH_BUTTONS = [
   { id: "customers", icon: "👥", labelAr: "معلومات العملاء", labelEn: "Customers" },
   { id: "cat_countries", icon: "🌍", labelAr: "التصنيفات والدول", labelEn: "Categories & Countries" },
   { id: "users", icon: "🛡️", labelAr: "المستخدمون والصلاحيات", labelEn: "Users & Roles" },
-  { id: "user_categories", icon: "🏷️", labelAr: "فئات المستخدمين", labelEn: "User Categories" },
+  { id: "user_categories", icon: "🏷️", labelAr: "فئات-صلاحيات للمستخدمين", labelEn: "User Categories & Permissions" },
   { id: "my_profile", icon: "👤", labelAr: "ملفي", labelEn: "My Profile" },
   { id: "ticker", icon: "📰", labelAr: "الشريط الإخباري", labelEn: "News Ticker" },
   { id: "store_info", icon: "🏪", labelAr: "معلومات المتجر", labelEn: "Store Info" },
@@ -434,12 +434,11 @@ function renderDashTabContent() {
     }
     case "user_categories": {
       const cats = getStoreUserCategories(ACTIVE_STORE);
-      const grantable = Array.isArray(ACTIVE_STORE.grantablePermissions) ? ACTIVE_STORE.grantablePermissions : ALL_PERMISSIONS.map(p => p.id);
       box.innerHTML = `
-        <h3 style="margin-top:0;color:var(--accent);">🏷️ فئات المستخدمين والصلاحيات</h3>
+        <h3 style="margin-top:0;color:var(--accent);">🏷️ فئات-صلاحيات للمستخدمين</h3>
 
         <div class="glass3d" style="margin-bottom:16px;">
-          <h4 style="margin-top:0;color:var(--gold);">القسم الأول: إضافة وتعديل الفئات</h4>
+          <h4 style="margin-top:0;color:var(--gold);">القسم الأول: قائمة إضافة أو تعديل فئة</h4>
           <div class="grid2">
             <input id="uc-new-en" placeholder="اسم الفئة بالإنجليزي (مثال: Accountant)" />
             <input id="uc-new-ar" placeholder="اسم الفئة بالعربي (مثال: محاسب)" />
@@ -448,7 +447,7 @@ function renderDashTabContent() {
               <option value="gm">مدير عام (General Manager)</option>
             </select>
           </div>
-          <button class="btn3d btn-green" style="margin-top:8px;" onclick="addUserCategory()">➕ إضافة فئة جديدة</button>
+          <button class="btn3d btn-green" style="margin-top:8px;" onclick="addUserCategory()">➕ إضافة فئة</button>
           <table style="margin-top:12px;">
             <thead><tr><th>الاسم بالإنجليزي</th><th>الاسم بالعربي</th><th>النوع</th><th>إجراءات</th></tr></thead>
             <tbody>${cats.map(c => `<tr>
@@ -463,71 +462,38 @@ function renderDashTabContent() {
           </table>
         </div>
 
-        <div class="glass3d" style="margin-bottom:16px;">
-          <h4 style="margin-top:0;color:var(--green);">القسم الثاني: الصلاحيات الافتراضية لكل فئة</h4>
-          <p style="font-size:12px;color:var(--muted);margin-top:0;">تنطبق هذه الصلاحيات تلقائياً على جميع المستخدمين ضمن الفئة المختارة، ما لم يقم المدير العام بتخصيص صلاحيات مستخدم معين يدوياً.</p>
-          <select id="uc-perm-cat-sel" onchange="renderCategoryDefaultPermsBox()" style="max-width:340px;">
-            ${cats.map(c => `<option value="${escUserHtml(c.id)}">${escUserHtml(c.nameEn)} (${escUserHtml(c.nameAr)})</option>`).join("")}
-          </select>
-          <div id="uc-default-perms-box" style="margin-top:10px;"></div>
-          <button class="btn3d btn-green" style="margin-top:10px;" onclick="saveCategoryDefaultPerms()">💾 حفظ الصلاحيات الافتراضية للفئة</button>
-        </div>
-
         <div class="glass3d">
-          <h4 style="margin-top:0;color:#c084fc;">القسم الثالث: الصلاحيات الممنوحة (للمصرح لهم بإضافة مستخدمين جدد)</h4>
-          <p style="font-size:12px;color:var(--muted);margin-top:0;">حدد الصلاحيات المسموح للموظفين (الذين لديهم صلاحية إضافة مستخدمين جدد) بمنحها عند إنشاء حساب جديد.</p>
-          <div style="display:flex;gap:6px;margin-bottom:8px;">
-            <button type="button" class="btn3d btn-blue" style="padding:4px 10px;font-size:11px;" onclick="document.querySelectorAll('.uc-grant-chk').forEach(c=>c.checked=true)">✅ تحديد الكل</button>
-            <button type="button" class="btn3d btn-red" style="padding:4px 10px;font-size:11px;" onclick="document.querySelectorAll('.uc-grant-chk').forEach(c=>c.checked=false)">🚫 إلغاء الكل</button>
+          <h4 style="margin-top:0;color:var(--green);">القسم الثاني: صلاحيات الفئات</h4>
+          <p style="font-size:12px;color:var(--muted);margin-top:0;">خصّص صلاحيات كل فئة؛ وعند تطبيق الصلاحيات تصبح هي الصلاحيات الافتراضية لجميع أعضاء الفئة ما لم يقم المدير العام بتعديل صلاحيات مستخدم معين بشكل خاص.</p>
+          <div style="display:grid;gap:12px;">
+            ${cats.map(c => {
+              const def = c.defaultPermissions || [];
+              const isGmCat = c.baseRole === "gm" || def.includes("all");
+              return `
+                <div style="padding:12px;background:var(--card);border:1.5px solid var(--accent);border-radius:12px;">
+                  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
+                    <strong style="color:var(--accent);">${escUserHtml(c.nameEn)} (${escUserHtml(c.nameAr)})</strong>
+                    <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                      ${c.id !== "gm" ? `
+                        <button type="button" class="btn3d btn-blue" style="padding:4px 9px;font-size:11px;" onclick="document.querySelectorAll('.uc-cat-chk-${escUserHtml(c.id)}').forEach(x=>x.checked=true)">✅ الكل</button>
+                        <button type="button" class="btn3d btn-red" style="padding:4px 9px;font-size:11px;" onclick="document.querySelectorAll('.uc-cat-chk-${escUserHtml(c.id)}').forEach(x=>x.checked=false)">🚫 إلغاء الكل</button>
+                      ` : '<span class="badge badge-ok">كافة الصلاحيات</span>'}
+                      <button type="button" class="btn3d btn-green" style="padding:4px 10px;font-size:11px;" onclick="applyCategoryPermissions('${escUserHtml(c.id)}')">💾 تطبيق الصلاحيات</button>
+                    </div>
+                  </div>
+                  <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:6px;">
+                    ${ALL_PERMISSIONS.map(p => `
+                      <label style="display:flex;align-items:center;gap:6px;margin:0;padding:5px 7px;border:1px solid var(--border-col);border-radius:8px;cursor:pointer;font-size:12px;">
+                        <input type="checkbox" class="uc-cat-chk-${escUserHtml(c.id)}" value="${p.id}" style="width:auto;margin:0;" ${(isGmCat || def.includes(p.id))?"checked":""} ${c.id==="gm"?"disabled":""} />
+                        <span>${p.labelAr}</span>
+                      </label>
+                    `).join("")}
+                  </div>
+                </div>
+              `;
+            }).join("")}
           </div>
-          <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px;">
-            ${ALL_PERMISSIONS.map(p => `<label style="display:flex;align-items:center;gap:6px;margin:0;padding:6px;border:1px solid var(--border-col);border-radius:8px;cursor:pointer;"><input type="checkbox" class="uc-grant-chk" value="${p.id}" style="width:auto;margin:0;" ${grantable.includes(p.id)?"checked":""} /> <span>${p.labelAr}</span></label>`).join("")}
-          </div>
-          <button class="btn3d btn-purple" style="margin-top:10px;" onclick="saveGrantablePermissions()">💾 حفظ الصلاحيات الممنوحة</button>
         </div>`;
-      setTimeout(() => { if (typeof renderCategoryDefaultPermsBox === "function") renderCategoryDefaultPermsBox(); }, 20);
-      break;
-    }
-    case "my_profile": {
-      const avUrl = getUserAvatarUrl(CURRENT_USER, ACTIVE_STORE);
-      const isGm = CURRENT_USER.role === "gm";
-      const isFem = isFemaleGender(CURRENT_USER.gender);
-      box.innerHTML = `
-        <h3 style="margin-top:0;color:var(--accent);">👤 ملفي الشخصي ومعلومات الحساب</h3>
-        <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-bottom:14px;padding:12px;background:#020617;border:1px solid #334155;border-radius:14px;">
-          <img id="myprof-avatar-preview" src="${avUrl}" style="width:76px;height:76px;border-radius:50%;object-fit:cover;border:2px solid var(--accent);" />
-          <div style="flex:1;min-width:200px;">
-            <div style="font-size:17px;margin-bottom:6px;">${renderStyledUserName(CURRENT_USER, ACTIVE_STORE)}</div>
-            <div style="font-size:12px;color:var(--muted);margin-bottom:8px;">${isGm ? "👑 المدير العام" : "🛡️ مشرف / موظف"} | ID: <strong style="font-family:monospace;color:var(--accent);">${escUserHtml(CURRENT_USER.id)}</strong></div>
-            <div style="display:flex;gap:6px;flex-wrap:wrap;">
-              <label class="btn3d btn-blue" style="margin:0;padding:5px 10px;font-size:11px;cursor:pointer;">📷 تغيير الصورة الشخصية
-                <input type="file" id="myprof-avatar-file" accept="image/*" class="hidden" onchange="previewDashMyAvatar(this)" />
-              </label>
-              ${CURRENT_USER.avatar ? `<button class="btn3d btn-slate" style="padding:5px 10px;font-size:11px;" onclick="resetDashMyAvatar()">🔄 الصورة الافتراضية</button>` : ""}
-              <button class="btn3d btn-purple" style="padding:5px 10px;font-size:11px;" onclick="openPublicUserProfile('${escUserHtml(CURRENT_USER.id)}')">👁️ معاينة ملفي العام</button>
-            </div>
-          </div>
-        </div>
-        <div class="grid2">
-          <div>
-            <label>رقم المعرّف (ID) ${isGm ? '<span style="color:var(--gold);font-size:11px;">(متاح للتعديل للمدير العام)</span>' : '<span style="color:var(--muted);font-size:11px;">(للقراءة فقط — التعديل للمدير العام فقط)</span>'}</label>
-            <input id="myprof-id" value="${escUserHtml(CURRENT_USER.id)}" ${isGm ? "" : "readonly disabled style='opacity:0.65;cursor:not-allowed;'"} />
-            <label>الاسم الكامل</label><input id="myprof-name" value="${escUserHtml(CURRENT_USER.name || "")}" />
-            <label>اسم المستخدم للدخول</label><input id="myprof-user" value="${escUserHtml(CURRENT_USER.username || "")}" />
-            <label>كلمة المرور</label><input id="myprof-pass" type="text" value="${escUserHtml(CURRENT_USER.password || "")}" />
-          </div>
-          <div>
-            <label>البريد الإلكتروني</label><input id="myprof-email" value="${escUserHtml(CURRENT_USER.email || "")}" />
-            <label>رقم الموبايل</label><input id="myprof-phone" value="${escUserHtml(CURRENT_USER.phone || "")}" />
-            <label>العمر</label><input id="myprof-age" type="number" min="10" max="120" value="${escUserHtml(CURRENT_USER.age || "")}" placeholder="مثال: 28" />
-            <label>الجنس</label>
-            <select id="myprof-gender">
-              <option value="ذكر" ${!isFem ? "selected" : ""}>ذكر / Male</option>
-              <option value="أنثى" ${isFem ? "selected" : ""}>أنثى / Female</option>
-            </select>
-          </div>
-        </div>
-        <button class="btn3d btn-green" style="margin-top:12px;" onclick="saveDashMyProfile()">💾 حفظ تعديلات ملفي</button>`;
       break;
     }
     case "ticker": {
@@ -2731,4 +2697,22 @@ async function saveAppLinksFromDash() {
   await saveState(ACTIVE_STORE);
   if (typeof renderStoreAppDownloadStrip === "function") renderStoreAppDownloadStrip();
   show3DAlert("تم الحفظ", "تم حفظ روابط التطبيقات وتحديث أيقونات التحميل في المتصفح!", "success");
+}
+
+async function applyCategoryPermissions(catId) {
+  const cats = getStoreUserCategories(ACTIVE_STORE);
+  const cat = cats.find(c => c.id === catId);
+  if (!cat) return;
+  if (cat.id === "gm" || cat.baseRole === "gm") {
+    cat.defaultPermissions = ["all"];
+  } else {
+    cat.defaultPermissions = Array.from(document.querySelectorAll(`.uc-cat-chk-${catId}:checked`)).map(x => x.value);
+  }
+  (ACTIVE_STORE.users || []).forEach(u => {
+    if (u.categoryId === cat.id && !u.customPermissions) {
+      u.permissions = cat.defaultPermissions.slice();
+    }
+  });
+  await saveState(ACTIVE_STORE);
+  show3DAlert("تم التطبيق", `تم تطبيق الصلاحيات الافتراضية لفئة (${cat.nameEn} - ${cat.nameAr}) بنجاح!`, "success");
 }
