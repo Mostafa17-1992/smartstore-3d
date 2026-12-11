@@ -1074,13 +1074,31 @@ async function resetCustomerAvatar() {
   openCustomerProfileModal();
 }
 
+function syncCurrentUserSession(oldId) {
+  if (!CURRENT_USER || !ACTIVE_STORE) return;
+  ACTIVE_STORE.users = ACTIVE_STORE.users || [];
+  let idx = ACTIVE_STORE.users.findIndex(u => u.id === oldId || u.id === CURRENT_USER.id || (CURRENT_USER.username && u.username === CURRENT_USER.username));
+  if (idx >= 0) {
+    ACTIVE_STORE.users[idx] = Object.assign(ACTIVE_STORE.users[idx], CURRENT_USER);
+    CURRENT_USER = ACTIVE_STORE.users[idx];
+  } else {
+    ACTIVE_STORE.users.push(CURRENT_USER);
+  }
+  const sessVal = JSON.stringify({ storeId: ACTIVE_STORE.storeId, userId: CURRENT_USER.id });
+  if (localStorage.getItem(STORAGE_KEYS.CURRENT_USER)) {
+    localStorage.setItem(STORAGE_KEYS.CURRENT_USER, sessVal);
+  } else if (sessionStorage.getItem(STORAGE_KEYS.CURRENT_USER)) {
+    sessionStorage.setItem(STORAGE_KEYS.CURRENT_USER, sessVal);
+  }
+}
+
 async function saveCustomerProfile() {
   const canEditId = isUserVip(CURRENT_USER, ACTIVE_STORE) || CURRENT_USER.role === "gm";
   const oldId = CURRENT_USER.id;
   const newIdEl = document.getElementById("prof-id");
   const newId = newIdEl ? newIdEl.value.trim() : oldId;
   if (canEditId && newId && newId !== oldId) {
-    if ((ACTIVE_STORE.users || []).some(u => u.id === newId)) {
+    if ((ACTIVE_STORE.users || []).some(u => u.id !== oldId && u.id === newId)) {
       return show3DAlert("تنبيه", "رقم المعرّف (ID) مستخدم بالفعل من حساب آخر!", "error");
     }
     CURRENT_USER.id = newId;
@@ -1097,6 +1115,11 @@ async function saveCustomerProfile() {
   CURRENT_USER.city = document.getElementById("prof-city").value.trim();
   CURRENT_USER.age = document.getElementById("prof-age").value.trim();
   CURRENT_USER.gender = document.getElementById("prof-gender").value;
+  if (!CURRENT_USER.createdAt) {
+    const d = typeof getUserRegistrationDate === "function" ? getUserRegistrationDate(CURRENT_USER, ACTIVE_STORE) : null;
+    CURRENT_USER.createdAt = (d || new Date()).toISOString();
+  }
+  syncCurrentUserSession(oldId);
   await saveState(ACTIVE_STORE);
   renderHeader();
   closeAppModal();
@@ -1104,17 +1127,17 @@ async function saveCustomerProfile() {
 }
 
 function openPublicUserProfile(userId) {
-  const u = (ACTIVE_STORE.users || []).find(x => x.id === userId);
+  let u = (ACTIVE_STORE.users || []).find(x => x.id === userId);
+  if (!u && typeof CURRENT_USER !== "undefined" && CURRENT_USER && (CURRENT_USER.id === userId || CURRENT_USER.username === userId)) {
+    u = CURRENT_USER;
+  }
   if (!u) return show3DAlert("غير موجود", "لم يتم العثور على بيانات هذا العضو.", "warning");
   const avUrl = getUserAvatarUrl(u, ACTIVE_STORE);
-  const regDate = u.createdAt ? new Date(u.createdAt).toLocaleDateString(CURRENT_LANG === "ar" ? "ar-JO" : "en-US") : (CURRENT_LANG === "ar" ? "غير محدد" : "Not specified");
+  const regDateObj = typeof getUserRegistrationDate === "function" ? getUserRegistrationDate(u, ACTIVE_STORE) : (u.createdAt ? new Date(u.createdAt) : null);
+  const regDate = regDateObj ? regDateObj.toLocaleDateString(CURRENT_LANG === "ar" ? "ar-JO" : "en-US") : (CURRENT_LANG === "ar" ? "غير محدد" : "Not specified");
   const ageVal = u.age ? escUserHtml(u.age) : (CURRENT_LANG === "ar" ? "غير محدد" : "Not specified");
   const genderVal = u.gender ? escUserHtml(u.gender) : (CURRENT_LANG === "ar" ? "غير محدد" : "Not specified");
-  const roleBadge = u.role === "gm"
-    ? (CURRENT_LANG === "ar" ? "المدير العام" : "General Manager")
-    : u.role === "employee"
-      ? (CURRENT_LANG === "ar" ? "مشرف / موظف" : "Supervisor / Staff")
-      : (isUserVip(u, ACTIVE_STORE) ? "VIP" : (CURRENT_LANG === "ar" ? "عضو" : "Member"));
+  const levelVal = typeof getUserLevelLabel === "function" ? getUserLevelLabel(u, ACTIVE_STORE) : (isUserVip(u, ACTIVE_STORE) ? "Vip Member" : "Member");
 
   const root = document.getElementById("app-modal-root");
   root.innerHTML = `
@@ -1125,9 +1148,10 @@ function openPublicUserProfile(userId) {
       </div>
       <img src="${avUrl}" style="width:110px;height:110px;border-radius:50%;object-fit:cover;border:3px solid ${isUserVip(u, ACTIVE_STORE) ? "#ff2e2e" : "var(--accent)"};box-shadow:0 8px 25px rgba(0,0,0,0.5);" />
       <div style="margin-top:12px;font-size:20px;">${renderStyledUserName(u, ACTIVE_STORE)}</div>
-      <div style="margin-top:4px;"><span class="badge badge-ok">${roleBadge}</span></div>
+      <div style="margin-top:4px;"><span class="badge badge-ok">🏅 ${escUserHtml(levelVal)}</span></div>
       <div style="margin-top:16px;text-align:${CURRENT_LANG==="ar"?"right":"left"};background:#020617;border:1px solid #334155;border-radius:14px;padding:14px;display:grid;gap:8px;font-size:13px;">
         <div style="display:flex;justify-content:space-between;"><span>🆔 رقم ID:</span><strong style="font-family:monospace;color:var(--accent);">${escUserHtml(u.id)}</strong></div>
+        <div style="display:flex;justify-content:space-between;"><span>🏅 المستوى:</span><strong style="color:var(--gold);">${escUserHtml(levelVal)}</strong></div>
         <div style="display:flex;justify-content:space-between;"><span>📅 تاريخ التسجيل:</span><strong>${regDate}</strong></div>
         <div style="display:flex;justify-content:space-between;"><span>🎂 العمر:</span><strong>${ageVal}</strong></div>
         <div style="display:flex;justify-content:space-between;"><span>⚧️ الجنس:</span><strong>${genderVal}</strong></div>

@@ -958,3 +958,66 @@ function renderStyledUserName(user, store) {
   }
   return `<span>${safeName}</span>`;
 }
+
+// ============================================================================
+// 12. USER LEVELS, CATEGORIES & DEFAULT / GRANTABLE PERMISSIONS
+// ============================================================================
+const DEFAULT_USER_CATEGORIES = [
+  { id: "order_taker", nameEn: "Order Taker", nameAr: "موظف عادي", baseRole: "employee", defaultPermissions: ["products", "pending_orders", "confirm_delivery", "all_orders", "my_profile"] },
+  { id: "supervisor", nameEn: "Supervisor", nameAr: "مشرف", baseRole: "employee", defaultPermissions: ["products", "emp_requests", "pending_orders", "rejected_orders", "confirm_delivery", "all_orders", "refunds", "customers", "reports", "review_approvals", "whatsapp_order_mgmt", "my_profile"] },
+  { id: "gm", nameEn: "General Manager (GM)", nameAr: "المدير العام", baseRole: "gm", defaultPermissions: ["all"] },
+  { id: "vib_coder", nameEn: "Vib Coder", nameAr: "مبرمج", baseRole: "employee", defaultPermissions: ["products", "themes_mgr", "sys_update", "database", "ai_assistant", "barcode_gen", "my_profile"] },
+  { id: "designer", nameEn: "Disgner", nameAr: "مصمم", baseRole: "employee", defaultPermissions: ["products", "themes_mgr", "my_ads", "ticker", "invoices", "barcode_gen", "my_profile"] },
+  { id: "data_entry", nameEn: "Data entery", nameAr: "مدخل بيانات", baseRole: "employee", defaultPermissions: ["products", "cat_countries", "purchases_inv", "delivery", "my_profile"] }
+];
+
+function getStoreUserCategories(store) {
+  const st = store || (typeof ACTIVE_STORE !== "undefined" ? ACTIVE_STORE : null);
+  if (st && Array.isArray(st.userCategories) && st.userCategories.length) {
+    return st.userCategories;
+  }
+  const cloned = JSON.parse(JSON.stringify(DEFAULT_USER_CATEGORIES));
+  if (st) st.userCategories = cloned;
+  return cloned;
+}
+
+function getUserLevelLabel(user, store) {
+  if (!user) return "";
+  if (user.role === "customer") {
+    return isUserVip(user, store) ? "Vip Member" : "Member";
+  }
+  const cats = getStoreUserCategories(store);
+  const cat = cats.find(c => c.id === user.categoryId) || cats.find(c => c.id === (user.role === "gm" ? "gm" : "order_taker"));
+  return cat ? `${cat.nameEn} (${cat.nameAr})` : (user.role === "gm" ? "General Manager (GM)" : "Order Taker");
+}
+
+function getEffectiveUserPermissions(user, store) {
+  if (!user) return [];
+  if (user.role === "gm") return ["all"];
+  if (user.customPermissions === true) return user.permissions || [];
+  const cats = getStoreUserCategories(store);
+  if (user.categoryId) {
+    const cat = cats.find(c => c.id === user.categoryId);
+    if (cat && Array.isArray(cat.defaultPermissions)) return cat.defaultPermissions;
+  }
+  return user.permissions || [];
+}
+
+function getUserRegistrationDate(user, store) {
+  if (!user) return null;
+  if (user.createdAt) {
+    const d = new Date(user.createdAt);
+    if (!isNaN(d.getTime())) return d;
+  }
+  const m = String(user.id || "").match(/^U-(\d{12,14})$/);
+  if (m) {
+    const ts = Number(m[1]);
+    if (ts > 1500000000000 && ts < 2500000000000) return new Date(ts);
+  }
+  const st = store || (typeof ACTIVE_STORE !== "undefined" ? ACTIVE_STORE : null);
+  if (st && st.createdAt) {
+    const sd = new Date(st.createdAt);
+    if (!isNaN(sd.getTime())) return sd;
+  }
+  return null;
+}

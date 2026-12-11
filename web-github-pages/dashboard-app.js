@@ -14,6 +14,7 @@ const DASH_BUTTONS = [
   { id: "customers", icon: "👥", labelAr: "معلومات العملاء", labelEn: "Customers" },
   { id: "cat_countries", icon: "🌍", labelAr: "التصنيفات والدول", labelEn: "Categories & Countries" },
   { id: "users", icon: "🛡️", labelAr: "المستخدمون والصلاحيات", labelEn: "Users & Roles" },
+  { id: "user_categories", icon: "🏷️", labelAr: "فئات المستخدمين", labelEn: "User Categories" },
   { id: "my_profile", icon: "👤", labelAr: "ملفي", labelEn: "My Profile" },
   { id: "ticker", icon: "📰", labelAr: "الشريط الإخباري", labelEn: "News Ticker" },
   { id: "store_info", icon: "🏪", labelAr: "معلومات المتجر", labelEn: "Store Info" },
@@ -80,7 +81,7 @@ function renderDashboard() {
 
   const grid = document.getElementById("dash-buttons-grid");
   const isEmp = CURRENT_USER.role === "employee";
-  const perms = CURRENT_USER.permissions || [];
+  const perms = typeof getEffectiveUserPermissions === 'function' ? getEffectiveUserPermissions(CURRENT_USER, ACTIVE_STORE) : (CURRENT_USER.permissions || []);
 
   grid.innerHTML = DASH_BUTTONS.map(b => {
     const allowedBySub = valid || b.id === "buy_plan";
@@ -380,27 +381,96 @@ function renderDashTabContent() {
     }
     case "users": {
       const staff = ACTIVE_STORE.users.filter(u => u.role !== "customer");
+      const cats = getStoreUserCategories(ACTIVE_STORE);
+      const isGmUser = CURRENT_USER.role === "gm";
+      const availCats = isGmUser ? cats : cats.filter(c => c.baseRole !== "gm");
+      const firstCat = availCats[0] || cats[0];
+      const grantable = Array.isArray(ACTIVE_STORE.grantablePermissions) ? ACTIVE_STORE.grantablePermissions : ALL_PERMISSIONS.map(p => p.id);
+      const visiblePerms = isGmUser ? ALL_PERMISSIONS : ALL_PERMISSIONS.filter(p => grantable.includes(p.id));
+      const defPerms = firstCat?.defaultPermissions || [];
       box.innerHTML = `
         <h3 style="margin-top:0;color:var(--accent);">🛡️ المستخدمون والصلاحيات (المدير والموظفون)</h3>
         <div class="grid2">
           <input id="nu-user" placeholder="اسم المستخدم" /><input id="nu-pass" placeholder="كلمة المرور" />
-          <input id="nu-name" placeholder="الاسم الكامل" /><select id="nu-role"><option value="employee">موظف</option><option value="gm">مدير عام</option></select>
+          <input id="nu-name" placeholder="الاسم الكامل" />
+          <select id="nu-cat" onchange="onNewUserCategoryChange()">
+            ${availCats.map(c => `<option value="${c.id}">${c.nameEn} (${c.nameAr})</option>`).join("")}
+          </select>
         </div>
         <div style="margin-top:10px;padding:10px;border:1px solid var(--border-col);border-radius:12px;">
           <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
-            <strong>تحديد صلاحيات أزرار لوحة التحكم للمستخدم الجديد (تفعيل / إيقاف تفعيل):</strong>
+            <strong>تحديد صلاحيات أزرار لوحة التحكم للمستخدم الجديد ${!isGmUser ? '<small style="color:var(--gold);">(حسب الصلاحيات الممنوحة من المدير العام)</small>' : ''}:</strong>
             <div style="display:flex;gap:6px;">
               <button type="button" class="btn3d btn-blue" style="padding:4px 10px;font-size:11px;" onclick="document.querySelectorAll('.nu-perm-chk').forEach(c=>c.checked=true)">✅ تفعيل الكل</button>
               <button type="button" class="btn3d btn-red" style="padding:4px 10px;font-size:11px;" onclick="document.querySelectorAll('.nu-perm-chk').forEach(c=>c.checked=false)">🚫 إيقاف الكل</button>
             </div>
           </div>
           <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px;margin-top:10px;">
-            ${ALL_PERMISSIONS.map(p=>`<label style="display:flex;align-items:center;gap:6px;margin:0;padding:6px;border:1px solid var(--border-col);border-radius:8px;cursor:pointer;"><input type="checkbox" class="nu-perm-chk" value="${p.id}" style="width:auto;margin:0;" checked /> <span>${p.labelAr}</span></label>`).join("")}
+            ${visiblePerms.map(p=>{
+              const chk = defPerms.includes("all") || defPerms.includes(p.id);
+              return `<label style="display:flex;align-items:center;gap:6px;margin:0;padding:6px;border:1px solid var(--border-col);border-radius:8px;cursor:pointer;"><input type="checkbox" class="nu-perm-chk" value="${p.id}" style="width:auto;margin:0;" ${chk?"checked":""} /> <span>${p.labelAr}</span></label>`;
+            }).join("") || '<p style="color:var(--muted);">لم يحدد المدير العام صلاحيات قابلة للمنح بعد.</p>'}
           </div>
         </div>
         <button class="btn3d btn-green" style="margin-top:10px;" onclick="addStaffUser()">➕ إضافة مستخدم</button>
-        <table><thead><tr><th>الاسم</th><th>المستخدم</th><th>الفئة</th><th>إجراءات</th></tr></thead>
-        <tbody>${staff.map(u => `<tr><td><div style="display:flex;align-items:center;gap:8px;"><img src="${getUserAvatarUrl(u, ACTIVE_STORE)}" style="width:28px;height:28px;border-radius:50%;object-fit:cover;" /><span style="cursor:pointer;" onclick="openPublicUserProfile('${escUserHtml(u.id)}')">${renderStyledUserName(u, ACTIVE_STORE)}</span></div></td><td>${u.username}</td><td>${u.role}</td><td style="display:flex;gap:5px;"><button class="btn3d btn-gold" style="padding:5px 9px;" onclick="editStaffUserModal('${u.id}')">✏️ تعديل والصلاحيات</button> <button class="btn3d btn-red" style="padding:5px 9px;" onclick="deleteUser('${u.id}')">🗑️ حذف</button></td></tr>`).join("")}</tbody></table>`;
+        <table><thead><tr><th>الاسم</th><th>المستخدم</th><th>الفئة / المستوى</th><th>إجراءات</th></tr></thead>
+        <tbody>${staff.map(u => `<tr><td><div style="display:flex;align-items:center;gap:8px;"><img src="${getUserAvatarUrl(u, ACTIVE_STORE)}" style="width:28px;height:28px;border-radius:50%;object-fit:cover;" /><span style="cursor:pointer;" onclick="openPublicUserProfile('${escUserHtml(u.id)}')">${renderStyledUserName(u, ACTIVE_STORE)}</span></div></td><td>${u.username}</td><td><span class="badge badge-ok">${escUserHtml(getUserLevelLabel(u, ACTIVE_STORE))}</span></td><td style="display:flex;gap:5px;"><button class="btn3d btn-gold" style="padding:5px 9px;" onclick="editStaffUserModal('${u.id}')">✏️ تعديل والصلاحيات</button> <button class="btn3d btn-red" style="padding:5px 9px;" onclick="deleteUser('${u.id}')">🗑️ حذف</button></td></tr>`).join("")}</tbody></table>`;
+      break;
+    }
+    case "user_categories": {
+      const cats = getStoreUserCategories(ACTIVE_STORE);
+      const grantable = Array.isArray(ACTIVE_STORE.grantablePermissions) ? ACTIVE_STORE.grantablePermissions : ALL_PERMISSIONS.map(p => p.id);
+      box.innerHTML = `
+        <h3 style="margin-top:0;color:var(--accent);">🏷️ فئات المستخدمين والصلاحيات</h3>
+
+        <div class="glass3d" style="margin-bottom:16px;">
+          <h4 style="margin-top:0;color:var(--gold);">القسم الأول: إضافة وتعديل الفئات</h4>
+          <div class="grid2">
+            <input id="uc-new-en" placeholder="اسم الفئة بالإنجليزي (مثال: Accountant)" />
+            <input id="uc-new-ar" placeholder="اسم الفئة بالعربي (مثال: محاسب)" />
+            <select id="uc-new-role">
+              <option value="employee">موظف / إداري (Employee)</option>
+              <option value="gm">مدير عام (General Manager)</option>
+            </select>
+          </div>
+          <button class="btn3d btn-green" style="margin-top:8px;" onclick="addUserCategory()">➕ إضافة فئة جديدة</button>
+          <table style="margin-top:12px;">
+            <thead><tr><th>الاسم بالإنجليزي</th><th>الاسم بالعربي</th><th>النوع</th><th>إجراءات</th></tr></thead>
+            <tbody>${cats.map(c => `<tr>
+              <td><strong>${escUserHtml(c.nameEn)}</strong></td>
+              <td>${escUserHtml(c.nameAr)}</td>
+              <td>${c.baseRole === "gm" ? "👑 مدير عام" : "🛡️ موظف"}</td>
+              <td style="display:flex;gap:5px;">
+                <button class="btn3d btn-gold" style="padding:4px 9px;font-size:11px;" onclick="editUserCategoryModal('${escUserHtml(c.id)}')">✏️ تعديل</button>
+                ${c.id !== "gm" ? `<button class="btn3d btn-red" style="padding:4px 9px;font-size:11px;" onclick="deleteUserCategory('${escUserHtml(c.id)}')">🗑️ حذف</button>` : ""}
+              </td>
+            </tr>`).join("")}</tbody>
+          </table>
+        </div>
+
+        <div class="glass3d" style="margin-bottom:16px;">
+          <h4 style="margin-top:0;color:var(--green);">القسم الثاني: الصلاحيات الافتراضية لكل فئة</h4>
+          <p style="font-size:12px;color:var(--muted);margin-top:0;">تنطبق هذه الصلاحيات تلقائياً على جميع المستخدمين ضمن الفئة المختارة، ما لم يقم المدير العام بتخصيص صلاحيات مستخدم معين يدوياً.</p>
+          <select id="uc-perm-cat-sel" onchange="renderCategoryDefaultPermsBox()" style="max-width:340px;">
+            ${cats.map(c => `<option value="${escUserHtml(c.id)}">${escUserHtml(c.nameEn)} (${escUserHtml(c.nameAr)})</option>`).join("")}
+          </select>
+          <div id="uc-default-perms-box" style="margin-top:10px;"></div>
+          <button class="btn3d btn-green" style="margin-top:10px;" onclick="saveCategoryDefaultPerms()">💾 حفظ الصلاحيات الافتراضية للفئة</button>
+        </div>
+
+        <div class="glass3d">
+          <h4 style="margin-top:0;color:#c084fc;">القسم الثالث: الصلاحيات الممنوحة (للمصرح لهم بإضافة مستخدمين جدد)</h4>
+          <p style="font-size:12px;color:var(--muted);margin-top:0;">حدد الصلاحيات المسموح للموظفين (الذين لديهم صلاحية إضافة مستخدمين جدد) بمنحها عند إنشاء حساب جديد.</p>
+          <div style="display:flex;gap:6px;margin-bottom:8px;">
+            <button type="button" class="btn3d btn-blue" style="padding:4px 10px;font-size:11px;" onclick="document.querySelectorAll('.uc-grant-chk').forEach(c=>c.checked=true)">✅ تحديد الكل</button>
+            <button type="button" class="btn3d btn-red" style="padding:4px 10px;font-size:11px;" onclick="document.querySelectorAll('.uc-grant-chk').forEach(c=>c.checked=false)">🚫 إلغاء الكل</button>
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px;">
+            ${ALL_PERMISSIONS.map(p => `<label style="display:flex;align-items:center;gap:6px;margin:0;padding:6px;border:1px solid var(--border-col);border-radius:8px;cursor:pointer;"><input type="checkbox" class="uc-grant-chk" value="${p.id}" style="width:auto;margin:0;" ${grantable.includes(p.id)?"checked":""} /> <span>${p.labelAr}</span></label>`).join("")}
+          </div>
+          <button class="btn3d btn-purple" style="margin-top:10px;" onclick="saveGrantablePermissions()">💾 حفظ الصلاحيات الممنوحة</button>
+        </div>`;
+      setTimeout(() => { if (typeof renderCategoryDefaultPermsBox === "function") renderCategoryDefaultPermsBox(); }, 20);
       break;
     }
     case "my_profile": {
@@ -1128,32 +1198,59 @@ async function saveEditedCustomer(cid) {
 function editStaffUserModal(uid) {
   const u = ACTIVE_STORE.users.find(x => x.id === uid);
   if (!u) return;
-  const permsHtml = ALL_PERMISSIONS.map(p => `<label style="display:flex;align-items:center;gap:8px;"><input type="checkbox" class="eu-perm-chk" value="${p.id}" style="width:auto;" ${(u.permissions||[]).includes(p.id)||(u.permissions||[]).includes("all")?"checked":""} /> ${p.labelAr}</label>`).join("");
+  const cats = getStoreUserCategories(ACTIVE_STORE);
+  const curCatId = u.categoryId || (u.role === "gm" ? "gm" : "order_taker");
+  const effPerms = getEffectiveUserPermissions(u, ACTIVE_STORE);
+  const permsHtml = ALL_PERMISSIONS.map(p => `<label style="display:flex;align-items:center;gap:8px;"><input type="checkbox" class="eu-perm-chk" value="${p.id}" style="width:auto;" ${effPerms.includes(p.id)||effPerms.includes("all")?"checked":""} /> ${p.labelAr}</label>`).join("");
   const root = document.getElementById("app-modal-root");
   root.innerHTML = `
-    <div class="modal-overlay"><div class="modal-box" style="max-width:480px;">
+    <div class="modal-overlay"><div class="modal-box" style="max-width:520px;">
       <h3 style="color:var(--gold);margin-top:0;">✏️ تعديل المستخدم والصلاحيات</h3>
-      <label>الاسم الكامل</label><input id="esu-name" value="${u.name}" />
-      <label>اسم المستخدم</label><input id="esu-user" value="${u.username}" />
-      <label>كلمة المرور</label><input id="esu-pass" value="${u.password}" />
-      <label>الفئة</label><select id="esu-role"><option value="employee" ${u.role==="employee"?"selected":""}>موظف</option><option value="gm" ${u.role==="gm"?"selected":""}>مدير عام</option></select>
+      <label>الاسم الكامل</label><input id="esu-name" value="${escUserHtml(u.name)}" />
+      <label>اسم المستخدم</label><input id="esu-user" value="${escUserHtml(u.username)}" />
+      <label>كلمة المرور</label><input id="esu-pass" value="${escUserHtml(u.password)}" />
+      <label>الفئة / المستوى</label>
+      <select id="esu-cat" onchange="onEditStaffCategoryChange()">
+        ${cats.map(c => `<option value="${escUserHtml(c.id)}" ${curCatId===c.id?"selected":""}>${escUserHtml(c.nameEn)} (${escUserHtml(c.nameAr)})</option>`).join("")}
+      </select>
+      <label style="display:flex;align-items:center;gap:8px;margin-top:8px;">
+        <input type="checkbox" id="esu-custom-perms" style="width:auto;" ${u.customPermissions?"checked":""} />
+        <span>تخصيص الصلاحيات يدوياً لهذا المستخدم (تجاوز الصلاحيات الافتراضية للفئة)</span>
+      </label>
       <h4 style="margin-bottom:4px;color:var(--accent);">الصلاحيات:</h4>
-      ${permsHtml}
+      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:6px;max-height:220px;overflow-y:auto;">${permsHtml}</div>
       <div style="display:flex;gap:10px;margin-top:14px;">
-        <button class="btn3d btn-green" onclick="saveEditedStaffUser('${u.id}')">💾 حفظ التعديلات</button>
+        <button class="btn3d btn-green" onclick="saveEditedStaffUser('${escUserHtml(u.id)}')">💾 حفظ التعديلات</button>
         <button class="btn3d btn-red" onclick="closeAppModal()">إلغاء</button>
       </div>
     </div></div>`;
 }
 
+function onEditStaffCategoryChange() {
+  const catId = document.getElementById("esu-cat")?.value;
+  const cat = getStoreUserCategories(ACTIVE_STORE).find(c => c.id === catId);
+  if (!cat) return;
+  const isCust = document.getElementById("esu-custom-perms")?.checked;
+  if (!isCust) {
+    const def = cat.defaultPermissions || [];
+    document.querySelectorAll(".eu-perm-chk").forEach(chk => {
+      chk.checked = def.includes("all") || def.includes(chk.value);
+    });
+  }
+}
+
 async function saveEditedStaffUser(uid) {
   const u = ACTIVE_STORE.users.find(x => x.id === uid);
   if (u) {
+    const catId = document.getElementById("esu-cat").value;
+    const cat = getStoreUserCategories(ACTIVE_STORE).find(c => c.id === catId);
     u.name = document.getElementById("esu-name").value.trim();
     u.username = document.getElementById("esu-user").value.trim();
     u.password = document.getElementById("esu-pass").value;
-    u.role = document.getElementById("esu-role").value;
-    u.permissions = u.role === "gm" ? ["all"] : Array.from(document.querySelectorAll(".eu-perm-chk:checked")).map(c => c.value);
+    u.categoryId = catId;
+    u.role = cat?.baseRole || "employee";
+    u.customPermissions = !!document.getElementById("esu-custom-perms")?.checked;
+    u.permissions = u.role === "gm" ? ["all"] : (u.customPermissions ? Array.from(document.querySelectorAll(".eu-perm-chk:checked")).map(c => c.value) : (cat?.defaultPermissions || []));
     await saveState(ACTIVE_STORE);
   }
   closeAppModal();
@@ -1337,18 +1434,7 @@ async function addCategory() {
   renderDashTabContent();
 }
 
-async function addStaffUser() {
-  ACTIVE_STORE.users.push({
-    id: "U-" + Date.now(),
-    username: document.getElementById("nu-user").value.trim(),
-    password: document.getElementById("nu-pass").value,
-    name: document.getElementById("nu-name").value.trim(),
-    role: document.getElementById("nu-role").value,
-    email: "", phone: "", country: "الأردن", city: "عمان", gender: "ذكر", blocked: false, permissions: ["all"]
-  });
-  await saveState(ACTIVE_STORE);
-  renderDashTabContent();
-}
+
 
 async function saveTickerSettings() {
   ACTIVE_STORE.ticker.enabled = document.getElementById("tk-en").value === "1";
@@ -1683,19 +1769,45 @@ function editProductForm(idx) {
   document.getElementById("dash-content-area").scrollIntoView({ behavior: "smooth" });
 }
 
+function onNewUserCategoryChange() {
+  const catId = document.getElementById("nu-cat")?.value;
+  const cat = getStoreUserCategories(ACTIVE_STORE).find(c => c.id === catId);
+  if (!cat) return;
+  const def = cat.defaultPermissions || [];
+  document.querySelectorAll(".nu-perm-chk").forEach(chk => {
+    chk.checked = def.includes("all") || def.includes(chk.value);
+  });
+}
+
 async function addStaffUser() {
-  const role = document.getElementById("nu-role").value;
-  const perms = role === "gm" ? ["all"] : Array.from(document.querySelectorAll(".nu-perm-chk:checked")).map(c => c.value);
+  const catId = document.getElementById("nu-cat")?.value || "order_taker";
+  const cat = getStoreUserCategories(ACTIVE_STORE).find(c => c.id === catId);
+  const role = (CURRENT_USER.role === "gm" && cat?.baseRole === "gm") ? "gm" : "employee";
+  const checkedPerms = Array.from(document.querySelectorAll(".nu-perm-chk:checked")).map(c => c.value);
+  const defPerms = cat?.defaultPermissions || [];
+  const isCustom = role !== "gm" && (checkedPerms.length !== defPerms.length || checkedPerms.some(p => !defPerms.includes(p)));
+  const perms = role === "gm" ? ["all"] : checkedPerms;
+  const username = document.getElementById("nu-user").value.trim();
+  const name = document.getElementById("nu-name").value.trim();
+  const password = document.getElementById("nu-pass").value;
+  if (!username || !password || !name) return show3DAlert("تنبيه", "يرجى إدخال الاسم واسم المستخدم وكلمة المرور.", "warning");
+  if ((ACTIVE_STORE.users || []).some(u => u.username === username)) return show3DAlert("تنبيه", "اسم المستخدم مسجل مسبقاً.", "warning");
   ACTIVE_STORE.users.push({
     id: "U-" + Date.now(),
-    username: document.getElementById("nu-user").value.trim(),
-    password: document.getElementById("nu-pass").value,
-    name: document.getElementById("nu-name").value.trim(),
+    username,
+    password,
+    name,
     role,
-    email: "", phone: "", country: "الأردن", city: "عمان", gender: "ذكر", blocked: false, permissions: perms
+    categoryId: catId,
+    customPermissions: isCustom,
+    email: "", phone: "", country: "الأردن", city: "عمان", gender: "ذكر",
+    createdAt: new Date().toISOString(),
+    blocked: false,
+    permissions: perms
   });
   await saveState(ACTIVE_STORE);
   renderDashTabContent();
+  show3DAlert("تمت الإضافة", "تم إنشاء حساب الموظف بنجاح!", "success");
 }
 
 function editCityFeeModal(cityName) {
@@ -2119,6 +2231,10 @@ async function refreshActiveStoreFromCloud() {
     const fresh = await loadState(ACTIVE_STORE.storeId);
     if (fresh) {
       ACTIVE_STORE = fresh;
+      if (typeof CURRENT_USER !== "undefined" && CURRENT_USER) {
+        const matched = (ACTIVE_STORE.users || []).find(u => u.id === CURRENT_USER.id || (CURRENT_USER.username && u.username === CURRENT_USER.username));
+        if (matched) CURRENT_USER = matched;
+      }
       renderDashTabContent();
     }
   } catch (e) { console.warn("Cloud refresh error:", e); }
@@ -2339,13 +2455,13 @@ async function saveDashMyProfile() {
   const newIdEl = document.getElementById("myprof-id");
   const newId = newIdEl ? newIdEl.value.trim() : oldId;
   if (isGm && newId && newId !== oldId) {
-    if ((ACTIVE_STORE.users || []).some(u => u.id === newId)) {
+    if ((ACTIVE_STORE.users || []).some(u => u.id !== oldId && u.id === newId)) {
       return show3DAlert("تنبيه", "رقم المعرّف (ID) مستخدم بالفعل!", "error");
     }
     CURRENT_USER.id = newId;
   }
   const newUsername = document.getElementById("myprof-user").value.trim();
-  if (newUsername && (ACTIVE_STORE.users || []).some(u => u.id !== CURRENT_USER.id && u.username === newUsername)) {
+  if (newUsername && (ACTIVE_STORE.users || []).some(u => u.id !== oldId && u.id !== CURRENT_USER.id && u.username === newUsername)) {
     return show3DAlert("تنبيه", "اسم المستخدم مستخدم لحساب آخر!", "error");
   }
   const prevEl = document.getElementById("myprof-avatar-preview");
@@ -2360,8 +2476,115 @@ async function saveDashMyProfile() {
   CURRENT_USER.phone = document.getElementById("myprof-phone").value.trim();
   CURRENT_USER.age = document.getElementById("myprof-age").value.trim();
   CURRENT_USER.gender = document.getElementById("myprof-gender").value;
+  if (!CURRENT_USER.createdAt) {
+    const d = typeof getUserRegistrationDate === "function" ? getUserRegistrationDate(CURRENT_USER, ACTIVE_STORE) : null;
+    CURRENT_USER.createdAt = (d || new Date()).toISOString();
+  }
+  if (typeof syncCurrentUserSession === "function") syncCurrentUserSession(oldId);
   await saveState(ACTIVE_STORE);
   if (typeof renderHeader === "function") renderHeader();
   renderDashTabContent();
   show3DAlert("تم الحفظ", "تم تحديث بيانات ملفك الشخصي بنجاح!", "success");
+}
+
+
+async function addUserCategory() {
+  const nameEn = document.getElementById("uc-new-en")?.value?.trim();
+  const nameAr = document.getElementById("uc-new-ar")?.value?.trim() || nameEn;
+  const baseRole = document.getElementById("uc-new-role")?.value || "employee";
+  if (!nameEn) return show3DAlert("تنبيه", "يرجى إدخال اسم الفئة.", "warning");
+  const cats = getStoreUserCategories(ACTIVE_STORE);
+  const id = "cat_" + Date.now();
+  cats.push({
+    id,
+    nameEn,
+    nameAr,
+    baseRole,
+    defaultPermissions: baseRole === "gm" ? ["all"] : ["my_profile"]
+  });
+  ACTIVE_STORE.userCategories = cats;
+  await saveState(ACTIVE_STORE);
+  renderDashTabContent();
+  show3DAlert("تمت الإضافة", "تم إضافة الفئة الجديدة بنجاح.", "success");
+}
+
+function editUserCategoryModal(catId) {
+  const cats = getStoreUserCategories(ACTIVE_STORE);
+  const c = cats.find(x => x.id === catId);
+  if (!c) return;
+  const root = document.getElementById("app-modal-root");
+  root.innerHTML = `
+    <div class="modal-overlay"><div class="modal-box" style="max-width:440px;">
+      <h3 style="margin-top:0;color:var(--gold);">✏️ تعديل الفئة</h3>
+      <label>الاسم بالإنجليزي</label><input id="euc-en" value="${escUserHtml(c.nameEn)}" />
+      <label>الاسم بالعربي</label><input id="euc-ar" value="${escUserHtml(c.nameAr)}" />
+      <label>النوع</label>
+      <select id="euc-role" ${c.id==="gm"?"disabled":""}>
+        <option value="employee" ${c.baseRole!=="gm"?"selected":""}>موظف / إداري</option>
+        <option value="gm" ${c.baseRole==="gm"?"selected":""}>مدير عام</option>
+      </select>
+      <div style="display:flex;gap:10px;margin-top:14px;">
+        <button class="btn3d btn-green" onclick="saveEditedUserCategory('${escUserHtml(c.id)}')">💾 حفظ</button>
+        <button class="btn3d btn-red" onclick="closeAppModal()">إلغاء</button>
+      </div>
+    </div></div>`;
+}
+
+async function saveEditedUserCategory(catId) {
+  const cats = getStoreUserCategories(ACTIVE_STORE);
+  const c = cats.find(x => x.id === catId);
+  if (c) {
+    c.nameEn = document.getElementById("euc-en").value.trim() || c.nameEn;
+    c.nameAr = document.getElementById("euc-ar").value.trim() || c.nameAr;
+    if (c.id !== "gm") c.baseRole = document.getElementById("euc-role").value;
+    await saveState(ACTIVE_STORE);
+  }
+  closeAppModal();
+  renderDashTabContent();
+}
+
+async function deleteUserCategory(catId) {
+  if (catId === "gm") return;
+  ACTIVE_STORE.userCategories = getStoreUserCategories(ACTIVE_STORE).filter(c => c.id !== catId);
+  await saveState(ACTIVE_STORE);
+  renderDashTabContent();
+}
+
+function renderCategoryDefaultPermsBox() {
+  const sel = document.getElementById("uc-perm-cat-sel");
+  const box = document.getElementById("uc-default-perms-box");
+  if (!sel || !box) return;
+  const cat = getStoreUserCategories(ACTIVE_STORE).find(c => c.id === sel.value);
+  if (!cat) return;
+  const def = cat.defaultPermissions || [];
+  const isGmCat = cat.baseRole === "gm" || def.includes("all");
+  box.innerHTML = `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px;">
+    ${ALL_PERMISSIONS.map(p => `<label style="display:flex;align-items:center;gap:6px;margin:0;padding:6px;border:1px solid var(--border-col);border-radius:8px;cursor:pointer;"><input type="checkbox" class="uc-def-perm-chk" value="${p.id}" style="width:auto;margin:0;" ${(isGmCat || def.includes(p.id))?"checked":""} ${cat.id==="gm"?"disabled":""} /> <span>${p.labelAr}</span></label>`).join("")}
+  </div>`;
+}
+
+async function saveCategoryDefaultPerms() {
+  const sel = document.getElementById("uc-perm-cat-sel");
+  if (!sel) return;
+  const cats = getStoreUserCategories(ACTIVE_STORE);
+  const cat = cats.find(c => c.id === sel.value);
+  if (!cat) return;
+  if (cat.id === "gm") {
+    cat.defaultPermissions = ["all"];
+  } else {
+    cat.defaultPermissions = Array.from(document.querySelectorAll(".uc-def-perm-chk:checked")).map(c => c.value);
+  }
+  (ACTIVE_STORE.users || []).forEach(u => {
+    if (u.categoryId === cat.id && !u.customPermissions) {
+      u.permissions = cat.defaultPermissions.slice();
+    }
+  });
+  await saveState(ACTIVE_STORE);
+  show3DAlert("تم الحفظ", "تم تحديث الصلاحيات الافتراضية للفئة وتطبيقها على المستخدمين غير المخصصين!", "success");
+}
+
+async function saveGrantablePermissions() {
+  ACTIVE_STORE.grantablePermissions = Array.from(document.querySelectorAll(".uc-grant-chk:checked")).map(c => c.value);
+  await saveState(ACTIVE_STORE);
+  show3DAlert("تم الحفظ", "تم حفظ قائمة الصلاحيات المسموح بمنحها عند إضافة مستخدمين جدد.", "success");
 }
