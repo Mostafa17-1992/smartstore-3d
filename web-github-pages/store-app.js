@@ -36,6 +36,7 @@ window.addEventListener("DOMContentLoaded", async () => {
   try { applyLanguage(CURRENT_LANG); } catch (e) {}
   try { document.getElementById("sel-currency").value = currentCurrency; } catch (e) {}
   try { renderHeader(); } catch (e) { console.warn(e); }
+  try { setTimeout(() => { if (typeof checkAndShowVipUpgradePopup === "function") checkAndShowVipUpgradePopup(); }, 450); } catch (e) {}
   try { renderTicker(); } catch (e) {}
   try { renderAds(); } catch (e) {}
   try { renderFooterContacts(); } catch (e) {}
@@ -131,6 +132,8 @@ const EN_PHRASE_MAP = [
   ["تم إلغاء الطلب وإظهاره في قسم الطلبات الملغية والتقارير", "Order cancelled and shown in Cancelled Orders & Reports"],
   ["متجر تسوق ثلاثي الأبعاد متكامل بأحدث التقنيات العالمية", "Integrated 3D e-commerce store with the latest global technologies"],
   ["التقييمات السلبية للتواصل السريع مع العميل عبر واتساب", "Negative reviews for quick customer follow-up via WhatsApp"],
+  ["تم ترقية حسابك إلى عميل مميز VIP — شكراً لتسوقك معنا!", "Your account has been upgraded to VIP Member — Thank you for shopping with us!"],
+  ["إدارة تكلفة المنتجات (للتقارير فقط — لا يظهر للعملاء)", "Product Cost Management (Reports Only — Hidden from Customers)"],
   ["طلبات الإرجاع المقدمة من الزبائن (قرار المدير العام)", "Customer Refund Requests (General Manager Decision)"],
   ["يمكن تعديل التقييم مرتين فقط خلال مدة أقصاها 7 أيام", "Reviews can be edited only twice within 7 days"],
   ["تم تأكيد طلب الواتساب ونقله إلى قسم الطلبات المؤكدة", "WhatsApp order confirmed and moved to Confirmed Orders"],
@@ -261,6 +264,7 @@ const EN_PHRASE_MAP = [
   ["المحافظة / المدينة لحساب التوصيل", "Governorate / City for delivery calculation"],
   ["النسخة الفضية — 30 يوم (40 منتج)", "Silver Edition — 30 Days (40 Products)"],
   ["لم يتم العثور على طلب بهذا الرقم", "No order found with this ID"],
+  ["لا توجد طلبات مسجلة في حسابك بعد", "No orders recorded in your account yet"],
   ["اسم الفئة بالعربي (مثال: محاسب)", "Category Arabic Name (e.g. Accountant)"],
   ["طريقة الدفع (للطلب عبر الموقع):", "Payment Method (Website Order):"],
   ["اختيار نموذج الفاتورة الافتراضي", "Select Default Invoice Template"],
@@ -306,6 +310,7 @@ const EN_PHRASE_MAP = [
   ["انتهى التحديث (تحديث الصفحة)", "Update complete (refreshing page)"],
   ["إدارة أرقام الطلب السريع عبر", "Manage Quick Order Numbers via"],
   ["يجب اختيار ملف تحديث بامتداد", "Must select an update file with extension"],
+  ["صافي الربح (بعد خصم التكلفة)", "Net Profit (After Cost)"],
   ["حفظ معلومات المتجر والتواصل", "Save Store Info & Contacts"],
   ["ملفي الشخصي ومعلومات الحساب", "My Profile & Account Information"],
   ["الطلبات المكتملة والمدفوعة:", "Completed & Paid Orders:"],
@@ -371,6 +376,7 @@ const EN_PHRASE_MAP = [
   ["السعر بعد الخصم (اختياري)", "Discounted Price (Optional)"],
   ["معاينة تفاصيل طلب الإرجاع", "Preview Refund Request Details"],
   ["فواتير المشتريات المحفوظة", "Saved Purchase Invoices"],
+  ["طلباتي وتتبع حالة الطلبات", "My Orders & Order Tracking"],
   ["ابحث بالاسم أو رقم ID...", "Search by name or ID..."],
   ["تلميحات وتنبيهات الإدارة", "Admin Hints & Alerts"],
   ["كلمة مرور قاعدة البيانات", "Database Password"],
@@ -439,6 +445,7 @@ const EN_PHRASE_MAP = [
   ["ملف التحديث غير متوافق", "Incompatible update file"],
   ["اسم طريقة الدفع (عربي)", "Payment Method Name (Arabic)"],
   ["تحديد يدوي على الخريطة", "Pin Manually on Map"],
+  ["قيد الانتظار والمراجعة", "Pending & Under Review"],
   ["روابط تحميل التطبيقات", "App Download Links"],
   ["تفاصيل العميل الكاملة", "Full Customer Details"],
   ["المستخدمون والصلاحيات", "Users & Permissions"],
@@ -468,6 +475,7 @@ const EN_PHRASE_MAP = [
   ["السؤال المتوقع (عربي)", "Expected Question (Arabic)"],
   ["اختر ملف قالب بامتداد", "Select template file with extension"],
   ["بانتظار محادثات جديدة", "Waiting for new chats"],
+  ["إجمالي تكلفة المنتجات", "Total Product Cost"],
   ["تغيير الصورة الشخصية", "Change Profile Picture"],
   ["الإشعارات والتنبيهات", "Notifications & Alerts"],
   ["المساعد الذكي للمتجر", "Store AI Assistant"],
@@ -498,6 +506,7 @@ const EN_PHRASE_MAP = [
   ["متجر إلكتروني متكامل", "Integrated E-Commerce Store"],
   ["إدارة طلبات الواتساب", "WhatsApp Orders Management"],
   ["عدد المنتجات المحددة", "Selected Products Count"],
+  ["معاينة / طباعة القسم", "Preview / Print Section"],
   ["حفظ روابط التطبيقات", "Save App Links"],
   ["متاح للتعديل لـ VIP", "Editable for VIP"],
   ["تفاصيل الطلب الملغي", "Cancelled Order Details"],
@@ -526,6 +535,7 @@ const EN_PHRASE_MAP = [
   ["اكتب أو تحدث بالصوت", "Type or speak by voice"],
   ["توزيع نوايا الزبائن", "Customer Intent Distribution"],
   ["تعديل بيانات العميل", "Edit Customer Details"],
+  ["جاهز / جاري التوصيل", "Ready / Out for Delivery"],
   ["الملف الشخصي العام", "Public User Profile"],
   ["السلة فارغة حالياً", "Your cart is currently empty"],
   ["إتمام عملية الشراء", "Checkout"],
@@ -591,6 +601,7 @@ const EN_PHRASE_MAP = [
   ["رابط تطبيق ويندوز", "Windows App Link"],
   ["التقييمات المعلقة", "Pending Reviews"],
   ["تعديل طريقة الدفع", "Edit Payment Method"],
+  ["سعر التكلفة (د.أ)", "Cost Price (JOD)"],
   ["حفظ تعديلات ملفي", "Save My Profile"],
   ["الطلبات الملغية:", "Cancelled Orders:"],
   ["الاسم بالإنجليزي", "English Name"],
@@ -899,6 +910,7 @@ const EN_PHRASE_MAP = [
   ["تجاوز الحد", "Limit Exceeded"],
   ["تسجيل دخول", "Login"],
   ["تسجيل خروج", "Logout"],
+  ["ربح الوحدة", "Unit Profit"],
   ["إضافة فئة", "Add Category"],
   ["اسم الفئة", "Category Name"],
   ["عرض الملف", "View Profile"],
@@ -928,6 +940,7 @@ const EN_PHRASE_MAP = [
   ["إضافة رقم", "Add Number"],
   ["غير موجود", "Not Found"],
   ["الصلاحيات", "Permissions"],
+  ["سعر البيع", "Selling Price"],
   ["المستوى:", "Level:"],
   ["غير محدد", "Not specified"],
   ["المخزون:", "Stock:"],
@@ -969,6 +982,8 @@ const EN_PHRASE_MAP = [
   ["من تاريخ", "From Date"],
   ["غير مؤكد", "Unconfirmed"],
   ["تم الرفع", "Uploaded"],
+  ["طلب جديد", "New Order"],
+  ["تهانينا!", "Congratulations!"],
   ["رقم ID:", "ID:"],
   ["حفظ PDF", "Save PDF"],
   ["الأعضاء", "Members"],
@@ -1005,6 +1020,7 @@ const EN_PHRASE_MAP = [
   ["البداية", "Start"],
   ["التاريخ", "Date"],
   ["لا يوجد", "None"],
+  ["التكلفة", "Product Costs"],
   ["العمر:", "Age:"],
   ["الجنس:", "Gender:"],
   ["تفاصيل", "Details"],
@@ -1045,6 +1061,7 @@ const EN_PHRASE_MAP = [
   ["المتجر", "Store"],
   ["تلقائي", "Auto"],
   ["الموظف", "Staff"],
+  ["طلباتي", "My Orders"],
   ["مدفوع", "Paid"],
   ["إغلاق", "Close"],
   ["إلغاء", "Cancel"],
@@ -1332,6 +1349,8 @@ function renderHeader() {
     document.getElementById("user-hdr-name").innerHTML = `${renderStyledUserName(CURRENT_USER, ACTIVE_STORE)} <small style="color:var(--muted);font-size:11px;">(${roleLbl})</small>`;
     document.getElementById("btn-open-dashboard").classList.toggle("hidden", CURRENT_USER.role === "customer");
     document.getElementById("btn-open-profile").classList.toggle("hidden", CURRENT_USER.role !== "customer");
+    const myOrdBtn = document.getElementById("btn-my-orders");
+    if (myOrdBtn) myOrdBtn.classList.remove("hidden");
     const rb = document.getElementById("gm-robot-bubble");
     if (rb) rb.classList.toggle("hidden", CURRENT_USER.role === "customer");
     const nb = document.getElementById("btn-store-notifications");
@@ -3614,4 +3633,93 @@ async function submitCustomerRefundRequest(oid) {
   await saveState(ACTIVE_STORE);
   closeAppModal();
   show3DAlert("تم الإرسال", "تم إرسال طلب الإرجاع للمدير العام للمراجعة.", "success");
+}
+
+
+async function checkAndShowVipUpgradePopup() {
+  if (!CURRENT_USER || !ACTIVE_STORE || CURRENT_USER.role !== "customer") return;
+  if (typeof isUserVip === "function" && isUserVip(CURRENT_USER, ACTIVE_STORE) && !CURRENT_USER.vipPopupShown) {
+    CURRENT_USER.vipPopupShown = true;
+    CURRENT_USER.vipPopupPending = false;
+    try { await saveState(ACTIVE_STORE); } catch (e) {}
+    const isEn = CURRENT_LANG === "en";
+    const root = document.getElementById("app-modal-root");
+    if (!root) return;
+    root.innerHTML = `
+      <div class="modal-overlay" onclick="if(event.target===this)closeAppModal()">
+        <div class="modal-box" style="max-width:460px;text-align:center;border:2px solid #f59e0b;box-shadow:0 0 36px rgba(245,158,11,0.45);">
+          <div style="font-size:56px;margin-bottom:8px;">👑🔥</div>
+          <h2 style="margin:0 0 10px;color:#fbbf24;">${isEn ? "Congratulations!" : "تهانينا!"}</h2>
+          <p style="font-size:16px;font-weight:800;line-height:1.7;color:#f8fafc;">
+            ${isEn
+              ? "Your account has been upgraded to VIP Member! Thank you for shopping with us."
+              : "تم ترقية حسابك إلى عميل مميز VIP — شكراً لتسوقك معنا!"}
+          </p>
+          <button class="btn3d btn-gold" style="margin-top:14px;padding:10px 26px;font-size:14px;" onclick="closeAppModal()">✨ ${isEn ? "Awesome!" : "شكراً لكم"}</button>
+        </div>
+      </div>`;
+  }
+}
+
+function openMyOrdersModal() {
+  if (!CURRENT_USER || !ACTIVE_STORE) {
+    return show3DAlert("تسجيل الدخول مطلوب", "يرجى تسجيل الدخول أولاً لعرض طلباتك.", "info");
+  }
+  const u = CURRENT_USER;
+  const myOrders = (ACTIVE_STORE.orders || []).filter(o =>
+    o.customerId === u.id ||
+    (u.email && o.customerEmail && o.customerEmail.toLowerCase() === u.email.toLowerCase()) ||
+    (u.phone && o.customerPhone && o.customerPhone === u.phone) ||
+    (u.name && o.customerName === u.name)
+  ).slice().sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+
+  const statusMeta = (o) => {
+    if (o.status === "cancelled") return { label: "ملغي", cls: "badge-bad", step: 0, icon: "❌" };
+    if (o.status === "refunded") return { label: "مرتجع (Refunded)", cls: "badge-bad", step: 0, icon: "↩️" };
+    if (o.status === "delivered") return { label: "تم التسليم", cls: "badge-ok", step: 3, icon: "✅" };
+    if (o.status === "ready_for_delivery" || o.status === "approved") return { label: "جاهز / جاري التوصيل", cls: "badge-warn", step: 2, icon: "🚚" };
+    return { label: "قيد الانتظار والمراجعة", cls: "badge-warn", step: 1, icon: "⏳" };
+  };
+
+  const rowsHtml = myOrders.length ? myOrders.map(o => {
+    const st = statusMeta(o);
+    const total = Number(o.subtotal || 0) + Number(o.deliveryFee || 0);
+    const itemsStr = (o.items || []).map(i => `${CURRENT_LANG === "en" ? (i.nameEn || i.nameAr) : i.nameAr} × ${i.qty}`).join("، ");
+    const stepBar = st.step > 0 ? `
+      <div style="display:flex;gap:6px;align-items:center;margin:8px 0;font-size:11px;">
+        <span style="padding:3px 8px;border-radius:8px;background:${st.step>=1?"#0284c7":"rgba(148,163,184,0.2)"};color:#fff;">1. طلب جديد</span>
+        <span>→</span>
+        <span style="padding:3px 8px;border-radius:8px;background:${st.step>=2?"#d97706":"rgba(148,163,184,0.2)"};color:#fff;">2. جاهز للتوصيل</span>
+        <span>→</span>
+        <span style="padding:3px 8px;border-radius:8px;background:${st.step>=3?"#16a34a":"rgba(148,163,184,0.2)"};color:#fff;">3. تم التسليم</span>
+      </div>` : "";
+    return `
+      <div class="glass3d" style="margin-bottom:10px;padding:12px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+          <div>
+            <strong style="color:var(--accent);">${o.id}</strong>
+            <small style="color:var(--muted);margin-inline-start:8px;">📦 تتبع: ${o.trackingNumber || "-"}</small>
+          </div>
+          <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+            <span class="badge ${st.cls}">${st.icon} ${st.label}</span>
+            <span class="badge ${o.paymentConfirmed ? "badge-ok" : "badge-warn"}">${o.paymentConfirmed ? "💰 مدفوع" : "⏳ غير مدفوع"}</span>
+          </div>
+        </div>
+        <div style="font-size:12px;color:var(--muted);margin-top:6px;">
+          📅 ${new Date(o.createdAt).toLocaleString(CURRENT_LANG === "en" ? "en-US" : "ar-JO")} | 🛒 ${itemsStr}
+        </div>
+        ${stepBar}
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-top:8px;">
+          <strong style="color:var(--gold);">الإجمالي: ${formatPrice(total, CURRENT_LANG)}</strong>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button class="btn3d btn-blue" style="padding:4px 10px;" onclick="printHTMLWindow(buildInvoiceHTML(ACTIVE_STORE, ACTIVE_STORE.orders.find(x=>x.id==='${o.id}'), 'A4'))">🖨️ الفاتورة</button>
+          </div>
+        </div>
+      </div>`;
+  }).join("") : `<div class="glass3d" style="text-align:center;color:var(--muted);padding:20px;">لا توجد طلبات مسجلة في حسابك بعد.</div>`;
+
+  openAppModal(`
+    <h3 style="margin-top:0;color:var(--gold);">📦 طلباتي وتتبع حالة الطلبات (${myOrders.length})</h3>
+    <div style="max-height:68vh;overflow-y:auto;">${rowsHtml}</div>
+  `, "680px");
 }

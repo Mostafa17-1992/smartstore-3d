@@ -812,6 +812,7 @@ const I18N = {
     logout: "تسجيل خروج",
     dashboard: "لوحة التحكم",
     profile: "الملف التعريفي",
+    myOrdersBtn: "طلباتي",
     myProfile: "ملفي",
     membersBtn: "الأعضاء",
     cart: "السلة",
@@ -864,6 +865,7 @@ const I18N = {
     logout: "Logout",
     dashboard: "Dashboard",
     profile: "My Profile",
+    myOrdersBtn: "My Orders",
     myProfile: "My Profile",
     membersBtn: "Members",
     cart: "Cart",
@@ -1021,7 +1023,7 @@ const DEFAULT_USER_CATEGORIES = [
   { id: "gm", nameEn: "General Manager (GM)", nameAr: "المدير العام", baseRole: "gm", defaultPermissions: ["all"] },
   { id: "vib_coder", nameEn: "Vib Coder", nameAr: "مبرمج", baseRole: "employee", defaultPermissions: ["products", "themes_mgr", "sys_update", "database", "ai_assistant", "barcode_gen", "my_profile"] },
   { id: "designer", nameEn: "Disgner", nameAr: "مصمم", baseRole: "employee", defaultPermissions: ["products", "themes_mgr", "my_ads", "ticker", "invoices", "barcode_gen", "my_profile"] },
-  { id: "data_entry", nameEn: "Data entery", nameAr: "مدخل بيانات", baseRole: "employee", defaultPermissions: ["products", "cat_countries", "purchases_inv", "delivery", "my_profile"] }
+  { id: "data_entry", nameEn: "Data entery", nameAr: "مدخل بيانات", baseRole: "employee", defaultPermissions: ["products", "cat_countries", "purchases_inv", "product_costs", "delivery", "my_profile"] }
 ];
 
 function getStoreUserCategories(store) {
@@ -1154,14 +1156,40 @@ function smartAutoScrollTo(target) {
   if (!el) return;
   const doScroll = () => {
     try {
+      const scroller = document.scrollingElement || document.documentElement || document.body;
+      const rectTop = el.getBoundingClientRect().top;
+      const curTop = window.pageYOffset || scroller.scrollTop || 0;
+      const targetTop = Math.max(0, rectTop + curTop - 12);
       el.scrollIntoView({ behavior: "smooth", block: "start" });
-      const top = Math.max(0, el.getBoundingClientRect().top + (window.scrollY || document.documentElement.scrollTop || 0) - 10);
-      window.scrollTo({ top, behavior: "smooth" });
+      window.scrollTo({ top: targetTop, behavior: "smooth" });
+      if (scroller && typeof scroller.scrollTo === "function") {
+        scroller.scrollTo({ top: targetTop, behavior: "smooth" });
+      }
     } catch (e) {}
   };
   requestAnimationFrame(() => {
     doScroll();
-    setTimeout(doScroll, 90);
-    setTimeout(doScroll, 220);
+    setTimeout(doScroll, 100);
+    setTimeout(doScroll, 260);
   });
+}
+
+function computeOrdersNetProfit(ordersList, store) {
+  const prods = (store && store.products) || [];
+  let totalSales = 0;
+  let totalCost = 0;
+  let totalUnits = 0;
+  (ordersList || []).forEach(o => {
+    totalSales += Number(o.subtotal || 0);
+    (o.items || []).forEach(it => {
+      const qty = Number(it.qty || 1);
+      totalUnits += qty;
+      const matched = prods.find(p => p.id === it.productId || p.nameAr === it.nameAr);
+      const unitCost = matched && matched.costPrice !== undefined && matched.costPrice !== null && matched.costPrice !== "" ? Number(matched.costPrice) : 0;
+      totalCost += (isNaN(unitCost) ? 0 : unitCost) * qty;
+    });
+  });
+  const netProfit = totalSales - totalCost;
+  const margin = totalSales > 0 ? ((netProfit / totalSales) * 100).toFixed(1) : "0.0";
+  return { totalSales, totalCost, netProfit, margin, totalUnits };
 }

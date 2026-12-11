@@ -21,6 +21,7 @@ const DASH_BUTTONS = [
   { id: "app_links", icon: "📲", labelAr: "روابط التطبيقات", labelEn: "App Links" },
   { id: "reports", icon: "📊", labelAr: "التقارير ونهاية اليوم", labelEn: "Reports" },
   { id: "purchases_inv", icon: "📥", labelAr: "المشتريات والمخزون", labelEn: "Purchases & Stock" },
+  { id: "product_costs", icon: "💲", labelAr: "التكلفة", labelEn: "Product Costs" },
   { id: "database", icon: "💾", labelAr: "قاعدة البيانات (.ssdb)", labelEn: "Database" },
   { id: "buy_plan", icon: "💎", labelAr: "شراء خطة / اشتراك", labelEn: "Buy Plan" },
   { id: "sys_update", icon: "🔄", labelAr: "تحديث النظام (.ssupd)", labelEn: "System Update" },
@@ -37,6 +38,19 @@ const DASH_BUTTONS = [
 ];
 
 const ALL_PERMISSIONS = DASH_BUTTONS.map(b => ({ id: b.id, labelAr: `${b.icon} ${b.labelAr}`, labelEn: `${b.icon} ${b.labelEn}` }));
+
+
+function selectDashTab(tabId) {
+  window.__DASH_SCROLL_PENDING = true;
+  ACTIVE_DASH_TAB = tabId;
+  renderDashboard();
+  if (typeof smartAutoScrollTo === "function") {
+    setTimeout(() => smartAutoScrollTo("dash-content-area"), 60);
+  }
+  if (["whatsapp_order_mgmt", "pending_orders", "all_orders", "review_approvals"].includes(tabId)) {
+    refreshActiveStoreFromCloud();
+  }
+}
 
 function toggleDashboardView(showDash) {
   if (showDash && (!CURRENT_USER || CURRENT_USER.role === "customer")) {
@@ -97,7 +111,7 @@ function renderDashboard() {
       empBlocked = !perms.includes(b.id);
     }
     const disabled = !allowedBySub || empBlocked;
-    return `<button class="dash-btn ${ACTIVE_DASH_TAB===b.id?"active":""}" ${disabled?"disabled":""} onclick="window.__DASH_SCROLL_PENDING=true;ACTIVE_DASH_TAB='${b.id}';renderDashboard();if(['whatsapp_order_mgmt','pending_orders','all_orders','review_approvals'].includes('${b.id}'))refreshActiveStoreFromCloud();">
+    return `<button class="dash-btn ${ACTIVE_DASH_TAB===b.id?"active":""}" ${disabled?"disabled":""} onclick="selectDashTab('${b.id}')">
       <span class="dash-icon">${b.icon}</span>
       <span style="font-size:12px;font-weight:700;">${CURRENT_LANG==="ar"?b.labelAr:b.labelEn}</span>
     </button>`;
@@ -599,52 +613,152 @@ function renderDashTabContent() {
     }
     case "reports": {
       const delivered = ACTIVE_STORE.orders.filter(o => o.paymentConfirmed && o.status !== "cancelled" && o.status !== "refunded");
-      const cancelledList = ACTIVE_STORE.orders.filter(o => o.status === "cancelled");
-      const refundedList = ACTIVE_STORE.orders.filter(o => o.status === "refunded");
-      const totalSales = delivered.reduce((s, o) => s + Number(o.subtotal || 0), 0);
-      const totalUnits = delivered.reduce((s, o) => s + o.items.reduce((x, i) => x + i.qty, 0), 0);
-      const totalPurch = (ACTIVE_STORE.purchases || []).reduce((s, p) => s + Number(p.amount || 0), 0);
-      const netProfit = totalSales - totalPurch;
-      const margin = totalSales > 0 ? ((netProfit / totalSales) * 100).toFixed(1) : "0.0";
+      const allCancelled = ACTIVE_STORE.orders.filter(o => o.status === "cancelled");
+      const allRefunded = ACTIVE_STORE.orders.filter(o => o.status === "refunded");
+      const cancQ = (document.getElementById("rep-canc-q")?.value || "").trim().toLowerCase();
+      const refQ = (document.getElementById("rep-ref-q")?.value || "").trim().toLowerCase();
+      const matchOrd = (o, q) => !q || String(o.id || "").toLowerCase().includes(q) || String(o.customerName || "").toLowerCase().includes(q) || String(o.customerPhone || "").toLowerCase().includes(q) || String(o.createdAt || "").slice(0,10).includes(q);
+      const cancelledList = allCancelled.filter(o => matchOrd(o, cancQ));
+      const refundedList = allRefunded.filter(o => matchOrd(o, refQ));
+
+      const metrics = typeof computeOrdersNetProfit === "function"
+        ? computeOrdersNetProfit(delivered, ACTIVE_STORE)
+        : { totalSales: delivered.reduce((s, o) => s + Number(o.subtotal || 0), 0), totalCost: 0, netProfit: delivered.reduce((s, o) => s + Number(o.subtotal || 0), 0), margin: "100.0", totalUnits: 0 };
+      const { totalSales, totalCost, netProfit, margin, totalUnits } = metrics;
 
       const prodPerf = {};
-      delivered.forEach(o => o.items.forEach(it => {
-        if (!prodPerf[it.nameAr]) prodPerf[it.nameAr] = { qty: 0, rev: 0 };
-        prodPerf[it.nameAr].qty += it.qty;
-        prodPerf[it.nameAr].rev += it.price * it.qty;
+      delivered.forEach(o => (o.items || []).forEach(it => {
+        const key = CURRENT_LANG === "en" ? (it.nameEn || it.nameAr) : it.nameAr;
+        if (!prodPerf[key]) prodPerf[key] = { qty: 0, rev: 0, cost: 0 };
+        const qty = Number(it.qty || 1);
+        const matched = (ACTIVE_STORE.products || []).find(p => p.id === it.productId || p.nameAr === it.nameAr);
+        const uCost = matched && matched.costPrice !== undefined && matched.costPrice !== null && matched.costPrice !== "" ? Number(matched.costPrice) : 0;
+        prodPerf[key].qty += qty;
+        prodPerf[key].rev += Number(it.price || 0) * qty;
+        prodPerf[key].cost += (isNaN(uCost) ? 0 : uCost) * qty;
       }));
 
       box.innerHTML = `
         <h3 style="margin-top:0;color:var(--accent);">📊 التقارير التفصيلية ونهاية اليوم</h3>
         <div class="grid2" style="margin-bottom:12px;">
-          <div><label>نوع التقرير</label><select id="rep-type"><option value="all">الكل (مبيعات + مشتريات + أرباح + منتجات)</option><option value="sales">المبيعات</option><option value="purchases">المشتريات</option><option value="profits">الأرباح</option><option value="products">المنتجات</option></select></div>
+          <div><label>نوع التقرير</label><select id="rep-type"><option value="all">الكل (مبيعات + تكلفة + أرباح + منتجات)</option><option value="sales">المبيعات</option><option value="purchases">التكلفة والمشتريات</option><option value="profits">صافي الأرباح</option><option value="products">المنتجات</option></select></div>
           <div><label>الفترة</label><select id="rep-period"><option value="daily">يومي</option><option value="weekly">أسبوعي</option><option value="monthly">شهري</option><option value="yearly">سنوي</option><option value="custom">اختياري (من - إلى)</option></select></div>
           <div><label>من تاريخ</label><input type="date" id="rep-from" /></div>
           <div><label>إلى تاريخ</label><input type="date" id="rep-to" /></div>
         </div>
         <div class="grid2" style="margin-bottom:14px;">
           <div class="glass3d"><strong>إجمالي المبيعات:</strong><br><span style="font-size:22px;color:var(--green);">${totalSales.toFixed(2)} د.أ</span></div>
-          <div class="glass3d"><strong>صافي الربح التقديري:</strong><br><span style="font-size:22px;color:var(--gold);">${netProfit.toFixed(2)} د.أ</span></div>
-          <div class="glass3d"><strong>إجمالي الوحدات المباعة:</strong><br><span style="font-size:22px;color:var(--accent);">${totalUnits}</span></div>
-          <div class="glass3d"><strong>هامش الربح:</strong><br><span style="font-size:22px;color:var(--purple);">${margin}%</span></div>
+          <div class="glass3d"><strong>إجمالي تكلفة المنتجات:</strong><br><span style="font-size:22px;color:#fca5a5;">${totalCost.toFixed(2)} د.أ</span></div>
+          <div class="glass3d"><strong>صافي الربح (بعد خصم التكلفة):</strong><br><span style="font-size:22px;color:var(--gold);">${netProfit.toFixed(2)} د.أ</span></div>
+          <div class="glass3d"><strong>هامش الربح / الوحدات المباعة:</strong><br><span style="font-size:20px;color:var(--purple);">${margin}% (${totalUnits})</span></div>
         </div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;">
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px;">
           <button class="btn3d btn-blue" onclick="openPeriodReport('weekly')">📅 تقرير أسبوعي</button>
           <button class="btn3d btn-purple" onclick="openPeriodReport('monthly')">🗓️ تقرير شهري</button>
           <button class="btn3d btn-green" onclick="openPeriodReport('yearly')">📆 تقرير سنوي</button>
           <button class="btn3d btn-slate" onclick="openPeriodReport('custom')">🛠️ تقرير حسب الطلب (من - إلى)</button>
           <button class="btn3d btn-gold" onclick="openPeriodReport('eod')">🌙 طباعة تقرير نهاية اليوم</button>
         </div>
-        <div class="grid2" style="margin-bottom:14px;">
-          <div class="glass3d" style="border-color:rgba(239,68,68,0.4);"><strong>الطلبات الملغاة (دون تأثير على الأرباح/المخزون):</strong><br><span style="font-size:18px;color:#fca5a5;">${cancelledList.length} طلب ملغي</span></div>
-          <div class="glass3d" style="border-color:rgba(192,132,252,0.4);"><strong>الطلبات المرجعة (Refunded — غير محتسبة):</strong><br><span style="font-size:18px;color:#d8b4fe;">${refundedList.length} طلب مرجع</span></div>
+
+        <div class="glass3d" style="border-color:rgba(239,68,68,0.45);margin-bottom:14px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+            <strong style="color:#fca5a5;">❌ الطلبات الملغية (دون تأثير على الأرباح/المخزون) (${allCancelled.length})</strong>
+            <button class="btn3d btn-blue" style="padding:5px 12px;" onclick="printReportStatusSection('cancelled')">🖨️ معاينة / طباعة القسم</button>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+            <input id="rep-canc-q" value="${cancQ}" placeholder="ابحث برقم الطلب أو اسم العميل أو الهاتف..." style="flex:1;min-width:200px;margin:0;" />
+            <button class="btn3d btn-blue" onclick="renderDashTabContent()">🔍 بحث</button>
+          </div>
+          <table>
+            <thead><tr><th>رقم الطلب</th><th>العميل</th><th>التاريخ</th><th>القيمة</th><th>سبب الإلغاء</th><th>إجراءات</th></tr></thead>
+            <tbody>
+              ${cancelledList.map(o => `
+                <tr>
+                  <td>${o.id}</td>
+                  <td>${o.customerName || "-"}</td>
+                  <td>${(o.createdAt || "").slice(0, 10)}</td>
+                  <td>${(Number(o.subtotal || 0) + Number(o.deliveryFee || 0)).toFixed(2)} د.أ</td>
+                  <td>${o.cancelReason || o.rejectReason || "-"}</td>
+                  <td style="display:flex;gap:5px;flex-wrap:wrap;">
+                    <button class="btn3d btn-purple" style="padding:4px 9px;" onclick="previewCancelledOrder('${o.id}')">👁️ معاينة</button>
+                    <button class="btn3d btn-blue" style="padding:4px 9px;" onclick="printHTMLWindow(buildInvoiceHTML(ACTIVE_STORE, ACTIVE_STORE.orders.find(x=>x.id==='${o.id}'), 'A4'))">🖨️ طباعة / PDF</button>
+                  </td>
+                </tr>`).join("") || '<tr><td colspan="6">لا توجد طلبات ملغية مطابقة</td></tr>'}
+            </tbody>
+          </table>
         </div>
+
+        <div class="glass3d" style="border-color:rgba(192,132,252,0.45);margin-bottom:14px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+            <strong style="color:#d8b4fe;">↩️ الطلبات المرجعة (Refunded — غير محتسبة) (${allRefunded.length})</strong>
+            <button class="btn3d btn-blue" style="padding:5px 12px;" onclick="printReportStatusSection('refunded')">🖨️ معاينة / طباعة القسم</button>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+            <input id="rep-ref-q" value="${refQ}" placeholder="ابحث برقم الطلب أو اسم العميل أو الهاتف..." style="flex:1;min-width:200px;margin:0;" />
+            <button class="btn3d btn-blue" onclick="renderDashTabContent()">🔍 بحث</button>
+          </div>
+          <table>
+            <thead><tr><th>رقم الطلب</th><th>العميل</th><th>التاريخ</th><th>القيمة</th><th>سبب الإرجاع</th><th>إجراءات</th></tr></thead>
+            <tbody>
+              ${refundedList.map(o => `
+                <tr>
+                  <td>${o.id}</td>
+                  <td>${o.customerName || "-"}</td>
+                  <td>${(o.createdAt || "").slice(0, 10)}</td>
+                  <td>${(Number(o.subtotal || 0) + Number(o.deliveryFee || 0)).toFixed(2)} د.أ</td>
+                  <td>${o.refundReason || "-"}</td>
+                  <td style="display:flex;gap:5px;flex-wrap:wrap;">
+                    <button class="btn3d btn-purple" style="padding:4px 9px;" onclick="previewCancelledOrder('${o.id}')">👁️ معاينة</button>
+                    <button class="btn3d btn-blue" style="padding:4px 9px;" onclick="printHTMLWindow(buildInvoiceHTML(ACTIVE_STORE, ACTIVE_STORE.orders.find(x=>x.id==='${o.id}'), 'A4'))">🖨️ طباعة / PDF</button>
+                  </td>
+                </tr>`).join("") || '<tr><td colspan="6">لا توجد طلبات مرجعة مطابقة</td></tr>'}
+            </tbody>
+          </table>
+        </div>
+
         <h4>📈 أداء المنتجات التفصيلي</h4>
-        <table><thead><tr><th>المنتج</th><th>الوحدات المباعة</th><th>الإيرادات</th></tr></thead>
-        <tbody>${Object.entries(prodPerf).map(([n,v])=>`<tr><td>${n}</td><td>${v.qty}</td><td>${v.rev.toFixed(2)} د.أ</td></tr>`).join("") || '<tr><td colspan="3">لا توجد مبيعات بعد</td></tr>'}</tbody></table>
+        <table><thead><tr><th>المنتج</th><th>الوحدات المباعة</th><th>الإيرادات</th><th>التكلفة</th><th>صافي الربح</th></tr></thead>
+        <tbody>${Object.entries(prodPerf).map(([n,v])=>`<tr><td>${n}</td><td>${v.qty}</td><td>${v.rev.toFixed(2)} د.أ</td><td>${v.cost.toFixed(2)} د.أ</td><td style="color:var(--gold);font-weight:800;">${(v.rev - v.cost).toFixed(2)} د.أ</td></tr>`).join("") || '<tr><td colspan="5">لا توجد مبيعات بعد</td></tr>'}</tbody></table>
         <h4 style="margin-top:16px;">📁 عرض التقارير اليومية المحفوظة تلقائياً</h4>
         <table><thead><tr><th>تحديد</th><th>التاريخ</th><th>الطلبات</th><th>المبيعات</th><th>طباعة</th></tr></thead>
         <tbody>${(ACTIVE_STORE.dailyReportsArchive||[]).map((r,i) => `<tr><td><input type="checkbox" class="rep-arch-chk" value="${i}" style="width:auto;" /></td><td>${r.date}</td><td>${r.ordersCount}</td><td>${r.totalSales.toFixed(2)} د.أ</td><td><button class="btn3d btn-blue" style="padding:4px 10px;" onclick="printReportWindow('أرشيف ${r.date}')">🖨️ معاينة/طباعة</button></td></tr>`).join("")}</tbody></table>`;
+      break;
+    }
+    case "product_costs": {
+      const cq = (document.getElementById("cost-search-q")?.value || "").trim().toLowerCase();
+      const prods = (ACTIVE_STORE.products || []).map((p, idx) => ({ p, idx })).filter(({ p }) =>
+        !cq || String(p.nameAr || "").toLowerCase().includes(cq) || String(p.nameEn || "").toLowerCase().includes(cq) || String(p.id || "").toLowerCase().includes(cq)
+      );
+      box.innerHTML = `
+        <h3 style="margin-top:0;color:var(--accent);">💲 التكلفة — إدارة تكلفة المنتجات</h3>
+        <p style="color:var(--muted);font-size:12px;">إدارة تكلفة المنتجات (للتقارير فقط — لا يظهر للعملاء أو في الفواتير). يتم خصم سعر التكلفة من سعر البيع تلقائياً في زر التقارير ونهاية اليوم لحساب صافي الربح.</p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
+          <input id="cost-search-q" value="${cq}" placeholder="ابحث باسم المنتج أو الرقم..." style="flex:1;min-width:200px;margin:0;" />
+          <button class="btn3d btn-blue" onclick="renderDashTabContent()">🔍 بحث</button>
+        </div>
+        <table>
+          <thead><tr><th>رقم المنتج</th><th>اسم المنتج</th><th>سعر البيع</th><th>سعر التكلفة (د.أ)</th><th>ربح الوحدة</th><th>إجراءات</th></tr></thead>
+          <tbody>
+            ${prods.map(({ p, idx }) => {
+              const sell = Number(p.discountPrice || p.price || 0);
+              const hasCost = p.costPrice !== undefined && p.costPrice !== null && p.costPrice !== "";
+              const costVal = hasCost ? Number(p.costPrice) : "";
+              const unitProfit = hasCost ? (sell - Number(p.costPrice)).toFixed(2) + " د.أ" : "غير محدد";
+              return `
+                <tr>
+                  <td>${p.id}</td>
+                  <td>${CURRENT_LANG === "en" ? (p.nameEn || p.nameAr) : p.nameAr}</td>
+                  <td>${sell.toFixed(2)} د.أ</td>
+                  <td><input type="number" step="0.01" min="0" id="cost-inp-${idx}" value="${costVal}" placeholder="0.00" style="width:95px;margin:0;" /></td>
+                  <td style="color:${hasCost ? ((sell - Number(p.costPrice)) >= 0 ? "var(--green)" : "var(--red)") : "var(--muted)"};font-weight:800;">${unitProfit}</td>
+                  <td style="display:flex;gap:5px;flex-wrap:wrap;">
+                    <button class="btn3d btn-green" style="padding:4px 10px;" onclick="saveProductCost(${idx})">💾 حفظ</button>
+                    ${hasCost ? `<button class="btn3d btn-red" style="padding:4px 10px;" onclick="deleteProductCost(${idx})">🗑️ حذف</button>` : ""}
+                  </td>
+                </tr>`;
+            }).join("") || '<tr><td colspan="6">لا توجد منتجات مطابقة</td></tr>'}
+          </tbody>
+        </table>`;
       break;
     }
     case "purchases_inv": {
@@ -2017,13 +2131,14 @@ function openPeriodReport(period) {
 
 function printFormattedReport(title, count, total, paper) {
   const delivered = ACTIVE_STORE.orders.filter(o => o.paymentConfirmed && o.status !== "cancelled" && o.status !== "refunded");
-  const purch = (ACTIVE_STORE.purchases || []).reduce((s, p) => s + Number(p.amount || 0), 0);
-  const net = Number(total || 0) - purch;
+  const metrics = typeof computeOrdersNetProfit === "function" ? computeOrdersNetProfit(delivered, ACTIVE_STORE) : { totalCost: 0 };
+  const cost = Number(metrics.totalCost || 0);
+  const net = Number(total || 0) - cost;
   const summaryHtml = `
     <div>عدد الطلبات المسلمة: <strong>${count}</strong></div>
     <div>إجمالي المبيعات: <strong>${Number(total || 0).toFixed(2)} JOD</strong></div>
-    <div>إجمالي المشتريات: <strong>${purch.toFixed(2)} JOD</strong></div>
-    <div style="font-size:15px;margin-top:4px;">صافي الربح التقديري: <strong>${net.toFixed(2)} JOD</strong></div>
+    <div>إجمالي تكلفة المنتجات: <strong>${cost.toFixed(2)} JOD</strong></div>
+    <div style="font-size:15px;margin-top:4px;">صافي الربح (بعد خصم التكلفة): <strong>${net.toFixed(2)} JOD</strong></div>
   `;
   const rows = delivered.slice(0, 50).map((o, idx) => `
     <tr>
@@ -2849,4 +2964,47 @@ async function applyCategoryPermissions(catId) {
   });
   await saveState(ACTIVE_STORE);
   show3DAlert("تم التطبيق", `تم تطبيق الصلاحيات الافتراضية لفئة (${cat.nameEn} - ${cat.nameAr}) بنجاح!`, "success");
+}
+
+
+async function saveProductCost(idx) {
+  const inp = document.getElementById("cost-inp-" + idx);
+  if (!inp || !ACTIVE_STORE.products[idx]) return;
+  const raw = inp.value.trim();
+  if (raw === "" || isNaN(Number(raw)) || Number(raw) < 0) {
+    return show3DAlert("تنبيه", "يرجى إدخال قيمة تكلفة صحيحة.", "warning");
+  }
+  ACTIVE_STORE.products[idx].costPrice = Number(Number(raw).toFixed(2));
+  await saveState(ACTIVE_STORE);
+  renderDashTabContent();
+  show3DAlert("تم الحفظ", "تم حفظ تكلفة المنتج بنجاح.", "success");
+}
+
+async function deleteProductCost(idx) {
+  if (!ACTIVE_STORE.products[idx]) return;
+  delete ACTIVE_STORE.products[idx].costPrice;
+  await saveState(ACTIVE_STORE);
+  renderDashTabContent();
+  show3DAlert("تم الحذف", "تم حذف تكلفة المنتج بنجاح.", "info");
+}
+
+function printReportStatusSection(statusType) {
+  const isCanc = statusType === "cancelled";
+  const q = (document.getElementById(isCanc ? "rep-canc-q" : "rep-ref-q")?.value || "").trim().toLowerCase();
+  const list = (ACTIVE_STORE.orders || []).filter(o => o.status === statusType).filter(o =>
+    !q || String(o.id || "").toLowerCase().includes(q) || String(o.customerName || "").toLowerCase().includes(q) || String(o.customerPhone || "").toLowerCase().includes(q) || String(o.createdAt || "").slice(0,10).includes(q)
+  );
+  const title = isCanc ? "تقرير الطلبات الملغية (دون تأثير على الأرباح/المخزون)" : "تقرير الطلبات المرجعة (Refunded — غير محتسبة)";
+  const summaryHtml = `<div>عدد الطلبات: <strong>${list.length}</strong></div><div>ملاحظة: <strong>غير محتسبة في الأرباح والمخزون</strong></div>`;
+  const rows = list.map((o, i) => `
+    <tr>
+      <td>${i + 1}</td>
+      <td>${o.id}</td>
+      <td>${o.customerName || "-"}</td>
+      <td>${(o.createdAt || "").slice(0, 10)}</td>
+      <td>${(Number(o.subtotal || 0) + Number(o.deliveryFee || 0)).toFixed(2)} JOD</td>
+      <td>${(isCanc ? (o.cancelReason || o.rejectReason) : o.refundReason) || "-"}</td>
+    </tr>`).join("");
+  const tableHtml = `<table><thead><tr><th>#</th><th>رقم الطلب</th><th>العميل</th><th>التاريخ</th><th>القيمة</th><th>السبب</th></tr></thead><tbody>${rows}</tbody></table>`;
+  printHTMLWindow(buildReportHTML(ACTIVE_STORE, title, summaryHtml, tableHtml, "A4"));
 }
