@@ -419,7 +419,26 @@ function changeCurrency(curr) {
   renderStoreProducts();
 }
 
+function updateStorePageMeta() {
+  if (!ACTIVE_STORE) return;
+  const titleText = CURRENT_LANG === "ar"
+    ? (ACTIVE_STORE.nameAr || ACTIVE_STORE.nameEn || "المتجر الذكي")
+    : (ACTIVE_STORE.nameEn || ACTIVE_STORE.nameAr || "Smart Store");
+  document.title = titleText;
+  const ogTitle = document.getElementById("og-title");
+  if (ogTitle) ogTitle.setAttribute("content", titleText);
+  const fallbackSvg = "data:image/svg+xml," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="#0f172a"/><text x="32" y="42" font-size="34" text-anchor="middle">🛍️</text></svg>`);
+  const iconHref = ACTIVE_STORE.logo || fallbackSvg;
+  const fav = document.getElementById("dyn-favicon");
+  if (fav) fav.setAttribute("href", iconHref);
+  const appIcon = document.getElementById("dyn-apple-icon");
+  if (appIcon) appIcon.setAttribute("href", iconHref);
+  const ogImg = document.getElementById("og-image");
+  if (ogImg && ACTIVE_STORE.logo) ogImg.setAttribute("content", ACTIVE_STORE.logo);
+}
+
 function renderHeader() {
+  updateStorePageMeta();
   document.getElementById("hdr-store-name").textContent = CURRENT_LANG === "ar" ? ACTIVE_STORE.nameAr : ACTIVE_STORE.nameEn;
   document.getElementById("hdr-store-id").textContent = `Store ID: ${ACTIVE_STORE.storeId}`;
   const logoEl = document.getElementById("hdr-logo");
