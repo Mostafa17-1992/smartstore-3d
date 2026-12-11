@@ -69,9 +69,96 @@ function changeLang(lang) {
   if (!document.getElementById("dashboard-view").classList.contains("hidden")) {
     renderDashboard();
   }
+  translateDomForLang(document.body, lang);
 }
 
 const EN_PHRASE_MAP = [
+  ["حفاظاً على الخصوصية، لا يتم عرض البريد الإلكتروني أو رقم الهاتف أو أي وسائل تواصل.", "For privacy, email addresses, phone numbers, and contact methods are never displayed."],
+  ["تخصيص الصلاحيات يدوياً لهذا المستخدم (تجاوز الصلاحيات الافتراضية للفئة)", "Manually customize permissions for this user (override category defaults)"],
+  ["تنطبق هذه الصلاحيات تلقائياً على جميع المستخدمين ضمن الفئة المختارة، ما لم يقم المدير العام بتخصيص صلاحيات مستخدم معين يدوياً.", "These permissions apply automatically to all users in the selected category unless manually overridden by the GM."],
+  ["حدد الصلاحيات المسموح للموظفين (الذين لديهم صلاحية إضافة مستخدمين جدد) بمنحها عند إنشاء حساب جديد.", "Select which permissions staff members (authorized to add users) are allowed to grant when creating a new account."],
+  ["القسم الثالث: الصلاحيات الممنوحة (للمصرح لهم بإضافة مستخدمين جدد)", "Section 3: Grantable Permissions (for staff allowed to add new users)"],
+  ["طلبات الإرجاع المقدمة من الزبائن (قرار المدير العام)", "Customer Refund Requests (General Manager Decision)"],
+  ["عمل طلب إرجاع من الإدارة (غير محتسب بالتقارير)", "Admin Refund Request (Excluded from Sales Reports)"],
+  ["القسم الرابع: تقييمات المحادثات مع المساعد الذكي", "Section 4: AI Assistant Chat Ratings"],
+  ["لا توجد تقييمات لمحادثات المساعد الذكي بعد", "No AI assistant chat ratings yet"],
+  ["للقراءة فقط — يتاح لـ VIP والمدير العام", "Read-only — Editable for VIP & GM"],
+  ["للقراءة فقط — التعديل للمدير العام فقط", "Read-only — Editable by GM only"],
+  ["القسم الثاني: الصلاحيات الافتراضية لكل فئة", "Section 2: Default Permissions per Category"],
+  ["إحصائيات المشتريات والطلبات (تحديد الفترة):", "Purchase & Order Statistics (Select Period):"],
+  ["القسم الأول: إضافة وتعديل الفئات", "Section 1: Add & Edit Categories"],
+  ["اسم الفئة بالإنجليزي (مثال: Accountant)", "Category English Name (e.g. Accountant)"],
+  ["اسم الفئة بالعربي (مثال: محاسب)", "Category Arabic Name (e.g. Accountant)"],
+  ["حسب الصلاحيات الممنوحة من المدير العام", "According to GM-granted permissions"],
+  ["إنشاء باركود (QR Code & Barcode)", "Barcode Generator (QR Code & Barcode)"],
+  ["حفظ الصلاحيات الافتراضية للفئة", "Save Category Default Permissions"],
+  ["تسمية توضيحية أسفل الباركود (اختياري)", "Caption below barcode (optional)"],
+  ["النص / رقم الفاتورة / رابط المنتج *", "Text / Invoice ID / Product URL *"],
+  ["ملفي الشخصي ومعلومات الحساب", "My Profile & Account Information"],
+  ["متاح للتعديل للمدير العام", "Editable by General Manager"],
+  ["فئات المستخدمين والصلاحيات", "User Categories & Permissions"],
+  ["لا توجد طلبات ملغية حالياً", "No cancelled orders right now"],
+  ["الحالة على الفاتورة: غير مدفوع", "Invoice Status: Unpaid"],
+  ["الحالة على الفاتورة: مدفوع", "Invoice Status: Paid"],
+  ["تصفح الأعضاء والحسابات", "Browse Members & Accounts"],
+  ["الطلبات المكتملة والمدفوعة:", "Completed & Paid Orders:"],
+  ["متاح للتعديل لـ VIP", "Editable for VIP"],
+  ["المساعد الذكي مفعّل بالمتجر", "AI Assistant Enabled in Store"],
+  ["حفظ الصلاحيات الممنوحة", "Save Grantable Permissions"],
+  ["ابحث بالاسم أو رقم ID...", "Search by name or ID..."],
+  ["كان مدفوعاً قبل الإلغاء", "Was Paid Before Cancellation"],
+  ["تفاصيل العميل الكاملة", "Full Customer Details"],
+  ["تغيير الصورة الشخصية", "Change Profile Picture"],
+  ["إدارة الإرجاع (Refund)", "Refunds Management"],
+  ["تفاصيل الطلب الملغي", "Cancelled Order Details"],
+  ["المساعد الذكي معطّل", "AI Assistant Disabled"],
+  ["الملف الشخصي العام", "Public User Profile"],
+  ["عرض الملف العام", "View Public Profile"],
+  ["تعديل وحفظ البيانات", "Edit & Save Data"],
+  ["حفظ تعديلات ملفي", "Save My Profile"],
+  ["إضافة فئة جديدة", "Add New Category"],
+  ["الصورة الافتراضية", "Default Avatar"],
+  ["معاينة ملفي العام", "Preview Public Profile"],
+  ["رفع صورة شخصية", "Upload Profile Photo"],
+  ["أنت عضو VIP مميز!", "You are a VIP Member!"],
+  ["للترقية إلى VIP", "to upgrade to VIP"],
+  ["الطلبات المستلمة:", "Delivered Orders:"],
+  ["الطلبات الملغية:", "Cancelled Orders:"],
+  ["إجمالي الطلبات:", "Total Orders:"],
+  ["قيمة المشتريات:", "Purchase Value:"],
+  ["الطلبات الملغية", "Cancelled Orders"],
+  ["جاهز للتوصيل", "Ready for Delivery"],
+  ["تأكيد الاستلام", "Confirm Delivery"],
+  ["تأكيد الدفع", "Confirm Payment"],
+  ["تأكيد إلغاء الطلب", "Confirm Order Cancellation"],
+  ["طباعة الباركود", "Print Barcode"],
+  ["القيمة الإجمالية:", "Total Value:"],
+  ["تاريخ التسجيل:", "Registration Date:"],
+  ["اسم الفئة", "Category Name"],
+  ["الاسم بالإنجليزي", "English Name"],
+  ["الاسم بالعربي", "Arabic Name"],
+  ["الفئة / المستوى", "Category / Level"],
+  ["رقم المعرّف (ID)", "User ID"],
+  ["حالة الفاتورة", "Invoice Status"],
+  ["الحالة على الفاتورة", "Invoice Status"],
+  ["وقت الطلب:", "Order Time:"],
+  ["وقت الإلغاء:", "Cancel Time:"],
+  ["سبب الإلغاء:", "Cancel Reason:"],
+  ["كان مدفوعاً", "Was Paid"],
+  ["تحديد الكل", "Select All"],
+  ["إلغاء الكل", "Deselect All"],
+  ["عرض الملف", "View Profile"],
+  ["المستوى:", "Level:"],
+  ["رقم ID:", "ID:"],
+  ["العمر:", "Age:"],
+  ["الجنس:", "Gender:"],
+  ["غير محدد", "Not specified"],
+  ["غير مدفوع", "Unpaid"],
+  ["مدفوع", "Paid"],
+  ["حفظ PDF", "Save PDF"],
+  ["تفاصيل", "Details"],
+  ["الأعضاء", "Members"],
+  ["ملفي", "My Profile"],
   ["عند الضغط على أي إشعار يختفي تلقائياً من الجرس وينقلك للطلب إذا كان إشعار طلب.", "Clicking any notification dismisses it from the bell and opens the order if applicable."],
   ["إعداد كلمة مرور قاعدة البيانات الأساسية", "Setup Master Database Password"],
   ["رفع صورة إثبات الدفع (إجباري لـ Cliq):", "Upload Payment Proof (Required for CliQ):"],
@@ -250,6 +337,7 @@ const EN_PHRASE_MAP = [
 
 const ORIG_TEXT_MAP = new WeakMap();
 
+const ORIG_PLACEHOLDER_MAP = new WeakMap();
 function translateDomForLang(rootEl, lang) {
   if (!rootEl) return;
   const walker = document.createTreeWalker(rootEl, NodeFilter.SHOW_TEXT, null);
@@ -271,6 +359,20 @@ function translateDomForLang(rootEl, lang) {
       if (txt.includes(ar)) txt = txt.split(ar).join(en);
     }
     if (txt !== node.nodeValue) node.nodeValue = txt;
+  });
+  rootEl.querySelectorAll("input[placeholder], textarea[placeholder]").forEach(el => {
+    if (el.hasAttribute("data-i18n-placeholder")) return;
+    if (!ORIG_PLACEHOLDER_MAP.has(el)) ORIG_PLACEHOLDER_MAP.set(el, el.getAttribute("placeholder") || "");
+    const orig = ORIG_PLACEHOLDER_MAP.get(el);
+    if (lang === "ar") {
+      if (el.getAttribute("placeholder") !== orig) el.setAttribute("placeholder", orig);
+      return;
+    }
+    let txt = orig;
+    for (const [ar, en] of EN_PHRASE_MAP) {
+      if (txt.includes(ar)) txt = txt.split(ar).join(en);
+    }
+    if (txt !== el.getAttribute("placeholder")) el.setAttribute("placeholder", txt);
   });
 }
 
@@ -295,11 +397,19 @@ function applyLanguage(lang) {
 
 // Auto-translate dynamically opened modals when in English mode
 setTimeout(() => {
-  const mr = document.getElementById("app-modal-root");
-  if (mr && typeof MutationObserver !== "undefined") {
-    new MutationObserver(() => {
-      if (CURRENT_LANG === "en") translateDomForLang(mr, "en");
-    }).observe(mr, { childList: true, subtree: true });
+  if (typeof MutationObserver !== "undefined") {
+    const mr = document.getElementById("app-modal-root");
+    if (mr) {
+      new MutationObserver(() => {
+        if (CURRENT_LANG === "en") translateDomForLang(mr, "en");
+      }).observe(mr, { childList: true, subtree: true });
+    }
+    const dv = document.getElementById("dashboard-view");
+    if (dv) {
+      new MutationObserver(() => {
+        if (CURRENT_LANG === "en") translateDomForLang(dv, "en");
+      }).observe(dv, { childList: true, subtree: true });
+    }
   }
 }, 200);
 
