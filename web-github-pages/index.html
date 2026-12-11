@@ -15,6 +15,7 @@
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-storage-compat.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="shared-core.js?v=20261211"></script>
   <style>
@@ -366,6 +367,7 @@
       <button class="btn3d btn-blue" onclick="openMembersDirectoryModal()">👥 <span data-i18n="membersBtn">الأعضاء</span></button>
       
       <button class="btn3d btn-purple" onclick="openTrackOrderModal()">📦 <span data-i18n="trackOrder">تتبع الطلب</span></button>
+      <button class="btn3d btn-red" onclick="openWishlistModal()" title="المفضلة">❤️ <span data-i18n="wishlistBtn">المفضلة</span> (<span id="wishlist-count">0</span>)</button>
       <button class="btn3d btn-gold" onclick="openCartModal()">🛒 <span data-i18n="cart">السلة</span> (<span id="cart-count">0</span>)</button>
     </div>
 
@@ -385,7 +387,7 @@
       <img id="user-hdr-avatar" src="" onclick="CURRENT_USER && openPublicUserProfile(CURRENT_USER.id)" title="عرض الملف العام" style="width:38px;height:38px;border-radius:50%;object-fit:cover;border:2px solid var(--green);cursor:pointer;" />
       <span id="user-hdr-name" onclick="CURRENT_USER && openPublicUserProfile(CURRENT_USER.id)" title="عرض الملف العام" style="cursor:pointer;display:inline-flex;align-items:center;gap:6px;"></span>
       <button id="btn-store-notifications" class="notif-bell-btn hidden" onclick="openNotificationsModal()" title="الإشعارات والتنبيهات">🔔<span id="notif-badge-count" class="notif-badge hidden">0</span></button>
-      <button id="btn-open-dashboard" class="btn3d btn-purple hidden" onclick="toggleDashboardView(true)">🎛️ <span data-i18n="dashboard">لوحة التحكم</span></button>
+      <button id="btn-open-dashboard" class="btn3d btn-purple hidden" onclick="ensureDashboardLoaded().then(()=>toggleDashboardView(true))">🎛️ <span data-i18n="dashboard">لوحة التحكم</span></button>
       <button id="btn-open-profile" class="btn3d btn-blue hidden" onclick="openCustomerProfileModal()">👤 <span data-i18n="profile">الملف التعريفي</span></button>
       <button id="btn-my-orders" class="btn3d btn-gold hidden" onclick="openMyOrdersModal()">📦 <span data-i18n="myOrdersBtn">طلباتي</span></button>
       <button class="btn3d btn-slate" onclick="toggleDashboardView(false)">🛍️ <span data-i18n="storefrontBtn">واجهة المتجر</span></button>
@@ -476,7 +478,14 @@
   <div style="text-align:center;" data-i18n="copyright">جميع حقوق الطباعة والنشر محفوظة للمهندس مصطفى الفحماوي © 2026 | هاتف وواتساب: 962787774183</div>
 </footer>
 
-<script src="store-app.js?v=20261211"></script>
-<script src="dashboard-app.js?v=20261211"></script>
+<script src="store-features.js?v=20261212"></script>
+<script src="store-app.js?v=20261212"></script>
+<script>
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", () => {
+      navigator.serviceWorker.register("./sw.js").catch(() => {});
+    });
+  }
+</script>
 </body>
 </html>

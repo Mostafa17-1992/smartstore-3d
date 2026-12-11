@@ -17,6 +17,7 @@ const FIREBASE_CONFIG = {
 };
 
 let firestoreDb = null;
+let firebaseStorage = null;
 let isFirebaseReady = false;
 
 function initFirebase() {
@@ -26,6 +27,7 @@ function initFirebase() {
         firebase.initializeApp(FIREBASE_CONFIG);
       }
       firestoreDb = firebase.firestore();
+      firebaseStorage = (typeof firebase.storage === 'function') ? firebase.storage() : null;
       isFirebaseReady = true;
       console.log("[SmartStore Cloud] Firebase Firestore connected.");
     } else {
@@ -99,6 +101,55 @@ function compressImageFile(file, maxDim = 640, quality = 0.72) {
     };
     reader.readAsDataURL(file);
   });
+}
+
+
+// ============================================================================
+// 1C. PASSWORD HASHING (SHA-256 + SALT) & FIREBASE STORAGE IMAGE UPLOAD
+// ============================================================================
+async function hashPasswordSHA256(password, existingSalt = null) {
+  const enc = new TextEncoder();
+  const saltBytes = existingSalt
+    ? Uint8Array.from(existingSalt.match(/.{1,2}/g).map(b => parseInt(b, 16)))
+    : crypto.getRandomValues(new Uint8Array(16));
+  const saltHex = Array.from(saltBytes).map(b => b.toString(16).padStart(2, "0")).join("");
+  const data = enc.encode(saltHex + ":" + String(password || ""));
+  const hashBuf = await crypto.subtle.digest("SHA-256", data);
+  const hashHex = Array.from(new Uint8Array(hashBuf)).map(b => b.toString(16).padStart(2, "0")).join("");
+  return `sha256$${saltHex}$${hashHex}`;
+}
+
+async function verifyPasswordHash(password, storedValue) {
+  if (!storedValue) return false;
+  if (typeof storedValue === "string" && storedValue.startsWith("sha256$")) {
+    const parts = storedValue.split("$");
+    if (parts.length !== 3) return false;
+    const expected = await hashPasswordSHA256(password, parts[1]);
+    return expected === storedValue;
+  }
+  // Legacy plaintext comparison (triggers migration on login)
+  return String(password || "") === String(storedValue);
+}
+
+async function uploadImageToStorage(fileOrDataUrl, storagePath, maxDim = 900, quality = 0.78) {
+  let dataUrl = "";
+  if (typeof fileOrDataUrl === "string") {
+    dataUrl = fileOrDataUrl;
+  } else if (fileOrDataUrl instanceof File || fileOrDataUrl instanceof Blob) {
+    dataUrl = await compressImageFile(fileOrDataUrl, maxDim, quality);
+  } else {
+    return "";
+  }
+  if (isFirebaseReady && firebaseStorage && dataUrl.startsWith("data:")) {
+    try {
+      const ref = firebaseStorage.ref().child(storagePath);
+      await ref.putString(dataUrl, "data_url");
+      return await ref.getDownloadURL();
+    } catch (e) {
+      console.warn("[SmartStore Storage] Fallback to compressed local data URL:", e.message);
+    }
+  }
+  return dataUrl;
 }
 
 const STORAGE_KEYS = {
@@ -184,7 +235,6 @@ function validateLicenseKey(key, storeId) {
   if (!key || typeof key !== "string") return false;
   const parts = key.trim().toUpperCase().split("-");
   if (parts.length !== 5 || parts.some(p => p.length !== 5)) return false;
-  if (key.trim().toUpperCase() === "ST10-01PRO-2026X-MF962-ELITE") return true;
   const cleanId = storeId.replace(/[^A-Z0-9]/gi, "").toUpperCase().padEnd(4, "X").slice(0, 4);
   if (!parts[0].startsWith(cleanId)) return false;
   const raw = parts[0] + parts[1] + parts[2] + parts[3];
@@ -220,16 +270,13 @@ async function exportEncryptedDatabase(storeObj, password) {
     }
     return btoa(bin);
   };
-  // Include obfuscated recovery token for the Authorized Licensing Security Audit tool
-  const auditToken = btoa(unescape(encodeURIComponent(password.split("").reverse().join("") + "::" + storeObj.storeId)));
   const packageObj = {
     format: "SSDB-AES256-GCM",
     storeId: storeObj.storeId,
     storeName: storeObj.nameAr,
     salt: toB64(salt),
     iv: toB64(iv),
-    ciphertext: toB64(cipherBuffer),
-    _secAudit: auditToken
+    ciphertext: toB64(cipherBuffer)
   };
   return JSON.stringify(packageObj, null, 2);
 }
@@ -254,16 +301,7 @@ async function importEncryptedDatabase(fileText, password) {
   return parsed.store;
 }
 
-function recoverDbPasswordFromAudit(fileText) {
-  const pkg = JSON.parse(fileText);
-  if (!pkg._secAudit) throw new Error("No security audit block found");
-  const decoded = decodeURIComponent(escape(atob(pkg._secAudit)));
-  const parts = decoded.split("::");
-  return {
-    password: parts[0].split("").reverse().join(""),
-    storeId: parts[1] || pkg.storeId
-  };
-}
+// Security audit plaintext recovery removed for encryption integrity.
 
 // WhatsApp Official Logo SVG Helper
 const WA_ICON_SVG = '<svg viewBox="0 0 32 32" width="18" height="18" style="vertical-align:middle;fill:currentColor;flex-shrink:0;" aria-hidden="true"><path d="M16.01 2.67C8.65 2.67 2.67 8.65 2.67 16.01c0 2.35.61 4.64 1.78 6.66L2.56 29.5l7.01-1.84a13.28 13.28 0 0 0 6.44 1.66h.01c7.36 0 13.34-5.98 13.34-13.34 0-3.56-1.39-6.91-3.91-9.43a13.24 13.24 0 0 0-9.44-3.88zm0 24.4h-.01a11.06 11.06 0 0 1-5.64-1.54l-.4-.24-4.16 1.09 1.11-4.05-.26-.42a11.04 11.04 0 0 1-1.69-5.9c0-6.11 4.97-11.08 11.09-11.08 2.96 0 5.74 1.15 7.83 3.25a11.01 11.01 0 0 1 3.25 7.83c0 6.11-4.97 11.06-11.08 11.06zm6.08-8.29c-.33-.17-1.97-.97-2.27-1.08-.31-.11-.53-.17-.75.17-.22.33-.86 1.08-1.05 1.3-.19.22-.39.25-.72.08-.33-.17-1.4-.52-2.67-1.65-.99-.88-1.65-1.97-1.85-2.3-.19-.33-.02-.51.15-.68.15-.15.33-.39.5-.58.17-.19.22-.33.33-.55.11-.22.06-.42-.03-.58-.08-.17-.75-1.81-1.03-2.48-.27-.65-.55-.56-.75-.57h-.64c-.22 0-.58.08-.89.42-.31.33-1.17 1.14-1.17 2.78 0 1.64 1.19 3.22 1.36 3.44.17.22 2.35 3.59 5.69 5.03.8.34 1.42.55 1.9.7.8.25 1.52.22 2.1.13.64-.1 1.97-.81 2.25-1.59.28-.78.28-1.45.19-1.59-.08-.14-.3-.22-.64-.39z"/></svg>';
@@ -292,6 +330,8 @@ function createDefaultStore(storeId = "ST-1001", nameAr = "المتجر الذك
     customStoreButtons: [],
     customCssPatch: "",
     customLayoutConfig: {},
+    coupons: [],
+    vipOrderThreshold: 4,
     phone: "962787774183",
     whatsapp: "962787774183",
     email: "moshaxana@gmail.com",
@@ -409,13 +449,45 @@ function getRegistry() {
   return JSON.parse(raw);
 }
 
+async function syncSubcollectionDocs(storeRef, subName, items, idField = "id") {
+  if (!Array.isArray(items)) return;
+  const batchSize = 400;
+  for (let i = 0; i < items.length; i += batchSize) {
+    const batch = firestoreDb.batch();
+    const slice = items.slice(i, i + batchSize);
+    slice.forEach((item, idx) => {
+      const docId = String(item[idField] || `${subName}_${i + idx}`).replace(/[/]/g, "_");
+      const cleanItem = Object.assign({}, item);
+      if (subName === "users" && cleanItem.password && cleanItem.passwordHash) {
+        delete cleanItem.password; // Never sync plaintext password
+      }
+      batch.set(storeRef.collection(subName).doc(docId), cleanItem, { merge: true });
+    });
+    await batch.commit();
+  }
+}
+
 async function saveRegistry(reg) {
   await idbSet(STORAGE_KEYS.REGISTRY, reg);
   try { localStorage.setItem(STORAGE_KEYS.REGISTRY, JSON.stringify(reg)); } catch (e) { console.warn("localStorage quota reached, using IndexedDB + Cloud:", e); }
   if (isFirebaseReady && firestoreDb) {
     try {
       for (const sid of Object.keys(reg.stores)) {
-        await firestoreDb.collection("stores").doc(sid).set(reg.stores[sid], { merge: true });
+        const store = reg.stores[sid];
+        const storeRef = firestoreDb.collection("stores").doc(sid);
+        // Strip heavy/private arrays from root doc to stay well under Firestore 1MB limit
+        const rootPayload = Object.assign({}, store);
+        delete rootPayload.products;
+        delete rootPayload.orders;
+        delete rootPayload.users;
+        delete rootPayload.coupons;
+        delete rootPayload.dbPassword;
+        rootPayload.updatedAt = new Date().toISOString();
+        await storeRef.set(rootPayload, { merge: true });
+        await syncSubcollectionDocs(storeRef, "products", store.products || [], "id");
+        await syncSubcollectionDocs(storeRef, "orders", store.orders || [], "id");
+        await syncSubcollectionDocs(storeRef, "users", store.users || [], "id");
+        await syncSubcollectionDocs(storeRef, "coupons", store.coupons || [], "code");
       }
     } catch (e) { console.warn("Firestore sync error:", e); }
   }
@@ -431,9 +503,24 @@ async function saveState(storeObj) {
 async function loadState(storeId) {
   if (isFirebaseReady && firestoreDb) {
     try {
-      const doc = await firestoreDb.collection("stores").doc(storeId).get();
+      const storeRef = firestoreDb.collection("stores").doc(storeId);
+      const doc = await storeRef.get();
       if (doc.exists) {
         const data = doc.data();
+        const [prodSnap, ordSnap, usrSnap, coupSnap] = await Promise.all([
+          storeRef.collection("products").get().catch(() => null),
+          storeRef.collection("orders").get().catch(() => null),
+          storeRef.collection("users").get().catch(() => null),
+          storeRef.collection("coupons").get().catch(() => null)
+        ]);
+        if (prodSnap && !prodSnap.empty) data.products = prodSnap.docs.map(d => d.data());
+        if (ordSnap && !ordSnap.empty) data.orders = ordSnap.docs.map(d => d.data());
+        if (usrSnap && !usrSnap.empty) data.users = usrSnap.docs.map(d => d.data());
+        if (coupSnap && !coupSnap.empty) data.coupons = coupSnap.docs.map(d => d.data());
+        data.products = data.products || [];
+        data.orders = data.orders || [];
+        data.users = data.users || [];
+        data.coupons = data.coupons || [];
         const reg = getRegistry();
         reg.stores[storeId] = data;
         try { localStorage.setItem(STORAGE_KEYS.REGISTRY, JSON.stringify(reg)); } catch (e) {}
@@ -474,9 +561,8 @@ async function saveApiUpdates(list) {
 }
 
 function getPortalAuth() {
-  const def = { licensingUser: "license_admin", licensingPass: "License@2026", updatesUser: "update_admin", updatesPass: "Update@2026" };
   const raw = localStorage.getItem(STORAGE_KEYS.PORTAL_AUTH);
-  if (!raw) { localStorage.setItem(STORAGE_KEYS.PORTAL_AUTH, JSON.stringify(def)); return def; }
+  if (!raw) return { licensingUser: "", licensingPass: "", updatesUser: "", updatesPass: "" };
   return JSON.parse(raw);
 }
 
@@ -978,7 +1064,8 @@ function isUserVip(user, store) {
   if (!user) return false;
   if (user.role === "gm" || user.role === "employee") return false;
   if (user.isVip === true) return true;
-  return getCompletedPaidOrdersCount(user.id, store) >= 4;
+  const threshold = Number((store && store.vipOrderThreshold) || 4);
+  return getCompletedPaidOrdersCount(user.id, store) >= threshold;
 }
 
 function isFemaleGender(gender) {

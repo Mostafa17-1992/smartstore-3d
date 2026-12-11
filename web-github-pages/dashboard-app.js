@@ -34,7 +34,8 @@ const DASH_BUTTONS = [
   { id: "whatsapp_orders", icon: WA_ICON_SVG, labelAr: "طلب عن طريق WhatsApp", labelEn: "WhatsApp Settings" },
   { id: "whatsapp_order_mgmt", icon: WA_ICON_SVG, labelAr: "WhatsApp Order", labelEn: "WhatsApp Order" },
   { id: "my_ads", icon: "📢", labelAr: "إعلاناتي وأرباحها", labelEn: "My Ads" },
-  { id: "themes_mgr", icon: "🎨", labelAr: "الثيمات والقوالب", labelEn: "Themes & Templates" }
+  { id: "themes_mgr", icon: "🎨", labelAr: "الثيمات والقوالب", labelEn: "Themes & Templates" },
+  { id: "coupons_loyalty", icon: "🎟️", labelAr: "الكوبونات والولاء", labelEn: "Coupons & Loyalty" }
 ];
 
 const ALL_PERMISSIONS = DASH_BUTTONS.map(b => ({ id: b.id, labelAr: `${b.icon} ${b.labelAr}`, labelEn: `${b.icon} ${b.labelEn}` }));
@@ -1256,6 +1257,63 @@ function renderDashTabContent() {
         <tbody>${ads.map(a=>`<tr><td>${a.clientName}</td><td>${a.title}</td><td>${a.price} د.أ</td><td>${a.paid?"✅ مدفوع":"❌ غير مدفوع"}</td><td style="display:flex;gap:5px;flex-wrap:wrap;">${!a.paid?`<button class="btn3d btn-green" style="padding:4px 9px;" onclick="markAdPaid('${a.id}')">✅ تم الدفع</button>`:""}<button class="btn3d btn-blue" style="padding:4px 9px;" onclick="printAdInvoice('${a.id}')">🖨️ طباعة / PDF</button><button class="btn3d btn-red" style="padding:4px 9px;" onclick="deleteCustomAd('${a.id}')">🗑️ حذف</button></td></tr>`).join("")}</tbody></table>`;
       break;
     }
+    case "coupons_loyalty": {
+      const coupons = ACTIVE_STORE.coupons || [];
+      const vipThreshold = Number(ACTIVE_STORE.vipOrderThreshold || 4);
+      box.innerHTML = `
+        <h3 style="margin-top:0;color:var(--gold);">🎟️ إدارة كوبونات الخصم ونظام الولاء (VIP)</h3>
+        <div class="glass3d" style="margin-bottom:14px;padding:12px;">
+          <h4 style="margin-top:0;color:var(--accent);">👑 إعدادات الولاء (VIP)</h4>
+          <div style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;">
+            <div style="flex:1;min-width:200px;">
+              <label>عدد الطلبات المدفوعة والمسلّمة للترقية التلقائية إلى VIP:</label>
+              <input id="vip-threshold-inp" type="number" min="1" max="100" value="${vipThreshold}" />
+            </div>
+            <button class="btn3d btn-gold" onclick="saveVipThreshold()">💾 حفظ حد الولاء</button>
+          </div>
+        </div>
+        <div class="glass3d" style="margin-bottom:14px;padding:12px;">
+          <h4 style="margin-top:0;color:var(--green);">➕ إنشاء كوبون خصم جديد</h4>
+          <div class="grid2">
+            <div>
+              <label>كود الخصم (مثال: SAVE20):</label>
+              <input id="coup-code" placeholder="SAVE20" style="text-transform:uppercase;" />
+              <label>نوع الخصم:</label>
+              <select id="coup-type"><option value="percent">نسبة مئوية (%)</option><option value="fixed">مبلغ ثابت (د.أ)</option></select>
+            </div>
+            <div>
+              <label>قيمة الخصم:</label>
+              <input id="coup-val" type="number" min="0.1" step="0.1" placeholder="10" />
+              <label>الحد الأدنى للطلب (د.أ) / الحد الأقصى للاستخدام:</label>
+              <div style="display:flex;gap:8px;">
+                <input id="coup-min" type="number" min="0" value="0" placeholder="الحد الأدنى" />
+                <input id="coup-max" type="number" min="0" value="100" placeholder="أقصى استخدام" />
+              </div>
+            </div>
+          </div>
+          <label>تاريخ الانتهاء (اختياري):</label>
+          <input id="coup-exp" type="date" style="max-width:240px;" />
+          <div style="margin-top:10px;"><button class="btn3d btn-green" onclick="addNewCoupon()">➕ إضافة الكوبون</button></div>
+        </div>
+        <table>
+          <thead><tr><th>الكود</th><th>الخصم</th><th>الحد الأدنى</th><th>الاستخدام</th><th>الانتهاء</th><th>الحالة</th><th>إجراءات</th></tr></thead>
+          <tbody>${coupons.length ? coupons.map((c, idx) => `
+            <tr>
+              <td><strong style="color:var(--accent);font-family:monospace;">${escUserHtml(c.code)}</strong></td>
+              <td>${c.type === "percent" ? `${c.value}%` : formatPrice(c.value, CURRENT_LANG)}</td>
+              <td>${formatPrice(c.minOrder || 0, CURRENT_LANG)}</td>
+              <td>${c.usedCount || 0} / ${c.maxUses || "∞"}</td>
+              <td>${c.expiresAt ? new Date(c.expiresAt).toLocaleDateString("ar-JO") : "مفتوح"}</td>
+              <td><span class="badge ${c.active !== false ? "badge-ok" : "badge-bad"}">${c.active !== false ? "مفعّل" : "معطّل"}</span></td>
+              <td style="display:flex;gap:6px;">
+                <button class="btn3d btn-slate" style="padding:4px 8px;" onclick="toggleCouponActive(${idx})">${c.active !== false ? "إيقاف" : "تفعيل"}</button>
+                <button class="btn3d btn-red" style="padding:4px 8px;" onclick="deleteCoupon(${idx})">🗑️</button>
+              </td>
+            </tr>`).join("") : `<tr><td colspan="7" style="text-align:center;color:var(--muted);">لا توجد كوبونات مضافة بعد.</td></tr>`}
+          </tbody>
+        </table>`;
+      break;
+    }
   }
 }
 
@@ -1555,9 +1613,18 @@ async function saveProductAction() {
     reviews: []
   };
   const cf = document.getElementById("p-cover").files[0];
-  if (cf) prod.coverImage = await readFileAsDataURL(cf);
+  if (cf) {
+    prod.coverImage = typeof uploadImageToStorage === "function"
+      ? await uploadImageToStorage(cf, `stores/${ACTIVE_STORE.storeId}/products/${prod.id}_cover_${Date.now()}.jpg`, 900, 0.8)
+      : await readFileAsDataURL(cf);
+  }
   const ef = document.getElementById("p-extra").files;
-  for (let i = 0; i < Math.min(5, ef.length); i++) prod.extraImages.push(await readFileAsDataURL(ef[i]));
+  for (let i = 0; i < Math.min(5, ef.length); i++) {
+    const u = typeof uploadImageToStorage === "function"
+      ? await uploadImageToStorage(ef[i], `stores/${ACTIVE_STORE.storeId}/products/${prod.id}_ex${i}_${Date.now()}.jpg`, 900, 0.78)
+      : await readFileAsDataURL(ef[i]);
+    prod.extraImages.push(u);
+  }
 
   if (CURRENT_USER.role === "employee") {
     ACTIVE_STORE.employeeRequests.unshift({ type: "product", staffName: CURRENT_USER.name, summary: `طلب نشر: ${prod.nameAr}`, payload: prod, status: "pending", gmReply: "" });
@@ -1972,9 +2039,18 @@ async function saveProductAction() {
     reviews: []
   };
   const cf = document.getElementById("p-cover").files[0];
-  if (cf) prod.coverImage = await readFileAsDataURL(cf);
+  if (cf) {
+    prod.coverImage = typeof uploadImageToStorage === "function"
+      ? await uploadImageToStorage(cf, `stores/${ACTIVE_STORE.storeId}/products/${prod.id}_cover_${Date.now()}.jpg`, 900, 0.8)
+      : await readFileAsDataURL(cf);
+  }
   const ef = document.getElementById("p-extra").files;
-  for (let i = 0; i < Math.min(5, ef.length); i++) prod.extraImages.push(await readFileAsDataURL(ef[i]));
+  for (let i = 0; i < Math.min(5, ef.length); i++) {
+    const u = typeof uploadImageToStorage === "function"
+      ? await uploadImageToStorage(ef[i], `stores/${ACTIVE_STORE.storeId}/products/${prod.id}_ex${i}_${Date.now()}.jpg`, 900, 0.78)
+      : await readFileAsDataURL(ef[i]);
+    prod.extraImages.push(u);
+  }
 
   if (CURRENT_USER.role === "employee") {
     ACTIVE_STORE.employeeRequests.unshift({ type: "product", staffName: CURRENT_USER.name, summary: `طلب نشر: ${prod.nameAr}`, payload: prod, status: "pending", gmReply: "" });
@@ -3007,4 +3083,53 @@ function printReportStatusSection(statusType) {
     </tr>`).join("");
   const tableHtml = `<table><thead><tr><th>#</th><th>رقم الطلب</th><th>العميل</th><th>التاريخ</th><th>القيمة</th><th>السبب</th></tr></thead><tbody>${rows}</tbody></table>`;
   printHTMLWindow(buildReportHTML(ACTIVE_STORE, title, summaryHtml, tableHtml, "A4"));
+}
+
+
+async function saveVipThreshold() {
+  const val = Math.max(1, Number(document.getElementById("vip-threshold-inp")?.value || 4));
+  ACTIVE_STORE.vipOrderThreshold = val;
+  await saveState(ACTIVE_STORE);
+  show3DAlert("تم الحفظ", `تم تحديث حد الترقية إلى VIP ليصبح (${val}) طلبات مكتملة.`, "success");
+}
+
+async function addNewCoupon() {
+  const code = String(document.getElementById("coup-code")?.value || "").trim().toUpperCase();
+  const type = document.getElementById("coup-type")?.value || "percent";
+  const value = Number(document.getElementById("coup-val")?.value || 0);
+  const minOrder = Number(document.getElementById("coup-min")?.value || 0);
+  const maxUses = Number(document.getElementById("coup-max")?.value || 0);
+  const expRaw = document.getElementById("coup-exp")?.value || "";
+  if (!code || value <= 0) return show3DAlert("بيانات ناقصة", "يرجى إدخال كود الخصم وقيمة صالحة.", "warning");
+  ACTIVE_STORE.coupons = ACTIVE_STORE.coupons || [];
+  if (ACTIVE_STORE.coupons.some(c => c.code === code)) {
+    return show3DAlert("كود مكرر", "هذا الكود موجود مسبقاً.", "warning");
+  }
+  ACTIVE_STORE.coupons.unshift({
+    code,
+    type,
+    value,
+    minOrder,
+    maxUses,
+    usedCount: 0,
+    expiresAt: expRaw ? new Date(expRaw + "T23:59:59").toISOString() : "",
+    active: true
+  });
+  await saveState(ACTIVE_STORE);
+  renderDashTabContent();
+  show3DAlert("تم الإضافة", `تم إنشاء الكوبون (${code}) بنجاح.`, "success");
+}
+
+async function toggleCouponActive(idx) {
+  const c = (ACTIVE_STORE.coupons || [])[idx];
+  if (!c) return;
+  c.active = !(c.active !== false);
+  await saveState(ACTIVE_STORE);
+  renderDashTabContent();
+}
+
+async function deleteCoupon(idx) {
+  ACTIVE_STORE.coupons.splice(idx, 1);
+  await saveState(ACTIVE_STORE);
+  renderDashTabContent();
 }
