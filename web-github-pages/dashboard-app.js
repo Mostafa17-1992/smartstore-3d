@@ -90,7 +90,7 @@ function renderDashboard() {
       empBlocked = !perms.includes(b.id);
     }
     const disabled = !allowedBySub || empBlocked;
-    return `<button class="dash-btn ${ACTIVE_DASH_TAB===b.id?"active":""}" ${disabled?"disabled":""} onclick="ACTIVE_DASH_TAB='${b.id}';renderDashboard();if(['whatsapp_order_mgmt','pending_orders','all_orders','review_approvals'].includes('${b.id}'))refreshActiveStoreFromCloud();">
+    return `<button class="dash-btn ${ACTIVE_DASH_TAB===b.id?"active":""}" ${disabled?"disabled":""} onclick="ACTIVE_DASH_TAB='${b.id}';renderDashboard();if(['whatsapp_order_mgmt','pending_orders','all_orders','review_approvals'].includes('${b.id}'))refreshActiveStoreFromCloud();setTimeout(()=>{const tc=document.getElementById('dash-tab-content');if(tc)tc.scrollIntoView({behavior:'smooth',block:'start'});},40);">
       <span class="dash-icon">${b.icon}</span>
       <span style="font-size:12px;font-weight:700;">${CURRENT_LANG==="ar"?b.labelAr:b.labelEn}</span>
     </button>`;
@@ -554,15 +554,52 @@ function renderDashTabContent() {
       break;
     }
     case "store_info": {
+      const cl = ACTIVE_STORE.contactLinks || {};
+      const cRow = (key, label, defVal, ph) => {
+        const cur = cl[key] || {};
+        const val = cur.url !== undefined ? cur.url : (defVal || "");
+        const en = cur.url !== undefined ? (cur.enabled !== false) : !!defVal;
+        return `<div style="padding:8px;background:#020617;border:1px solid #334155;border-radius:10px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+            <strong style="font-size:12px;">${label}</strong>
+            <label style="display:inline-flex;align-items:center;gap:4px;margin:0;font-size:11px;cursor:pointer;">
+              <input type="checkbox" id="cl-en-${key}" style="width:auto;margin:0;" ${en?"checked":""} /> تفعيل
+            </label>
+          </div>
+          <input id="cl-url-${key}" value="${escUserHtml(val)}" placeholder="${ph}" style="margin:0;" />
+        </div>`;
+      };
       box.innerHTML = `
-        <h3 style="margin-top:0;color:var(--accent);">🏪 معلومات المتجر</h3>
+        <h3 style="margin-top:0;color:var(--accent);">🏪 معلومات المتجر وروابط التواصل</h3>
         <p><strong>ID Store (غير قابل للتعديل):</strong> <span style="color:var(--gold);">${ACTIVE_STORE.storeId}</span></p>
         <div class="grid2">
-          <div><label>اسم المتجر عربي</label><input id="si-nar" value="${ACTIVE_STORE.nameAr}" /><label>اسم المتجر إنجليزي</label><input id="si-nen" value="${ACTIVE_STORE.nameEn}" /><label>الهاتف</label><input id="si-ph" value="${ACTIVE_STORE.phone}" /><label>واتساب</label><input id="si-wa" value="${ACTIVE_STORE.whatsapp}" /></div>
-          <div><label>البريد الإلكتروني</label><input id="si-em" value="${ACTIVE_STORE.email}" /><label>العنوان</label><input id="si-ad" value="${ACTIVE_STORE.address}" /><label>ساعات العمل</label><input id="si-hr" value="${ACTIVE_STORE.hours}" /><label>شعار المتجر (القياس المناسب: 200x200px)</label><input type="file" id="si-logo" accept="image/*" /></div>
+          <div>
+            <label>اسم المتجر عربي</label><input id="si-nar" value="${escUserHtml(ACTIVE_STORE.nameAr)}" />
+            <label>اسم المتجر إنجليزي</label><input id="si-nen" value="${escUserHtml(ACTIVE_STORE.nameEn)}" />
+            <label>العنوان النصي</label><input id="si-ad" value="${escUserHtml(ACTIVE_STORE.address)}" />
+          </div>
+          <div>
+            <label>ساعات العمل</label><input id="si-hr" value="${escUserHtml(ACTIVE_STORE.hours)}" />
+            <label>شعار المتجر (القياس المناسب: 200x200px)</label><input type="file" id="si-logo" accept="image/*" />
+            <label>ملاحظات الفاتورة</label><textarea id="si-notes" rows="2">${escUserHtml(ACTIVE_STORE.invoiceNotes || "")}</textarea>
+          </div>
         </div>
-        <label>ملاحظات الفاتورة</label><textarea id="si-notes">${ACTIVE_STORE.invoiceNotes}</textarea>
-        <button class="btn3d btn-green" style="margin-top:12px;" onclick="saveStoreInfo()">💾 حفظ معلومات المتجر</button>`;
+        <h4 style="margin:16px 0 8px;color:var(--gold);">📱 أزرار التواصل والسوشال ميديا (أسفل المتجر — تفعيل / تعطيل)</h4>
+        <div class="grid2">
+          ${cRow("phone", "📞 الهاتف", ACTIVE_STORE.phone, "962787774183")}
+          ${cRow("whatsapp", "💬 واتساب", ACTIVE_STORE.whatsapp, "962787774183")}
+          ${cRow("email", "✉️ البريد الإلكتروني", ACTIVE_STORE.email, "info@store.com")}
+          ${cRow("location", "📍 رابط الموقع على الخريطة (Google Maps)", ACTIVE_STORE.address ? ("https://maps.google.com/?q=" + encodeURIComponent(ACTIVE_STORE.address)) : "", "https://maps.google.com/...")}
+          ${cRow("tiktok", "🎵 تيك توك (TikTok)", "", "https://tiktok.com/@...")}
+          ${cRow("twitter", "𝕏 تويتر سابقاً (X)", "", "https://x.com/...")}
+          ${cRow("linkedin", "💼 لينكد إن (LinkedIn)", "", "https://linkedin.com/in/...")}
+          ${cRow("instagram", "📸 إنستقرام (Instagram)", "", "https://instagram.com/...")}
+          ${cRow("snapchat", "👻 سناب شات (Snapchat)", "", "https://snapchat.com/add/...")}
+          ${cRow("facebook", "📘 فيس بوك (Facebook)", "", "https://facebook.com/...")}
+          ${cRow("youtube", "▶️ يوتيوب (YouTube)", "", "https://youtube.com/@...")}
+          ${cRow("telegram", "✈️ تلجرام (Telegram)", "", "https://t.me/...")}
+        </div>
+        <button class="btn3d btn-green" style="margin-top:14px;" onclick="saveStoreInfo()">💾 حفظ معلومات المتجر والتواصل</button>`;
       break;
     }
     case "reports": {
@@ -1470,17 +1507,26 @@ async function saveTickerSettings() {
 async function saveStoreInfo() {
   ACTIVE_STORE.nameAr = document.getElementById("si-nar").value;
   ACTIVE_STORE.nameEn = document.getElementById("si-nen").value;
-  ACTIVE_STORE.phone = document.getElementById("si-ph").value;
-  ACTIVE_STORE.whatsapp = document.getElementById("si-wa").value;
-  ACTIVE_STORE.email = document.getElementById("si-em").value;
   ACTIVE_STORE.address = document.getElementById("si-ad").value;
   ACTIVE_STORE.hours = document.getElementById("si-hr").value;
   ACTIVE_STORE.invoiceNotes = document.getElementById("si-notes").value;
+  const keys = ["phone","whatsapp","email","location","tiktok","twitter","linkedin","instagram","snapchat","facebook","youtube","telegram"];
+  ACTIVE_STORE.contactLinks = ACTIVE_STORE.contactLinks || {};
+  keys.forEach(k => {
+    ACTIVE_STORE.contactLinks[k] = {
+      enabled: !!document.getElementById("cl-en-" + k)?.checked,
+      url: (document.getElementById("cl-url-" + k)?.value || "").trim()
+    };
+  });
+  ACTIVE_STORE.phone = ACTIVE_STORE.contactLinks.phone.url || ACTIVE_STORE.phone;
+  ACTIVE_STORE.whatsapp = ACTIVE_STORE.contactLinks.whatsapp.url || ACTIVE_STORE.whatsapp;
+  ACTIVE_STORE.email = ACTIVE_STORE.contactLinks.email.url || ACTIVE_STORE.email;
   const lf = document.getElementById("si-logo").files[0];
-  if (lf) ACTIVE_STORE.logo = await readFileAsDataURL(lf);
+  if (lf) ACTIVE_STORE.logo = typeof compressImageFile === "function" ? await compressImageFile(lf, 256, 0.85) : await readFileAsDataURL(lf);
   await saveState(ACTIVE_STORE);
   renderHeader();
-  show3DAlert("تم الحفظ", "تم حفظ معلومات المتجر بنجاح!", "success");
+  if (typeof renderFooterContacts === "function") renderFooterContacts();
+  show3DAlert("تم الحفظ", "تم حفظ معلومات المتجر وأزرار التواصل بنجاح!", "success");
 }
 
 function printReportWindow(title) {

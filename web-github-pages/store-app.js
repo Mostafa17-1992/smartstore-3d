@@ -2122,13 +2122,63 @@ function checkAutoDailyReportArchive() {
 function renderFooterContacts() {
   const el = document.getElementById("footer-contact-methods");
   if (!el || !ACTIVE_STORE) return;
-  el.innerHTML = `
-    <a href="tel:${ACTIVE_STORE.phone}" class="btn3d btn-blue" style="text-decoration:none;padding:7px 14px;">📞 هاتف: ${ACTIVE_STORE.phone}</a>
-    <a href="https://wa.me/${ACTIVE_STORE.whatsapp}" target="_blank" class="btn3d btn-green" style="text-decoration:none;padding:7px 14px;">${WA_ICON_SVG} واتساب: ${ACTIVE_STORE.whatsapp}</a>
-    <a href="mailto:${ACTIVE_STORE.email}" class="btn3d btn-purple" style="text-decoration:none;padding:7px 14px;">✉️ البريد: ${ACTIVE_STORE.email}</a>
-    <span class="btn3d btn-slate" style="cursor:default;padding:7px 14px;">📍 ${ACTIVE_STORE.address}</span>
-    <span class="btn3d btn-slate" style="cursor:default;padding:7px 14px;">⏰ ${ACTIVE_STORE.hours}</span>
-  `;
+  const cl = ACTIVE_STORE.contactLinks || {};
+  const isEnabled = (key, defVal) => cl[key] ? cl[key].enabled !== false : !!defVal;
+  const getVal = (key, defVal) => (cl[key] && cl[key].url !== undefined ? cl[key].url : (defVal || "")).trim();
+  const normUrl = (u) => (!u || /^https?:\/\//i.test(u) || /^mailto:|^tel:/i.test(u)) ? u : ("https://" + u);
+
+  const ICONS = {
+    phone: `<svg viewBox="0 0 24 24"><path d="M6.62 10.79a15.05 15.05 0 0 0 6.59 6.59l2.2-2.2a1 1 0 0 1 1.01-.24c1.12.37 2.33.57 3.58.57a1 1 0 0 1 1 1V20a1 1 0 0 1-1 1C10.61 21 3 13.39 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.46.57 3.58a1 1 0 0 1-.25 1.01l-2.2 2.2z"/></svg>`,
+    whatsapp: WA_ICON_SVG,
+    email: `<svg viewBox="0 0 24 24"><path d="M20 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zm0 4-8 5-8-5V6l8 5 8-5v2z"/></svg>`,
+    location: `<svg viewBox="0 0 24 24"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg>`,
+    tiktok: `<svg viewBox="0 0 24 24"><path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-2.88 2.5 2.89 2.89 0 0 1-2.89-2.89 2.89 2.89 0 0 1 2.89-2.89c.28 0 .54.04.79.1V9.01a6.33 6.33 0 0 0-.79-.05 6.34 6.34 0 0 0-6.34 6.34 6.34 6.34 0 0 0 6.34 6.34 6.34 6.34 0 0 0 6.33-6.34V8.69a8.18 8.18 0 0 0 4.78 1.52V6.76a4.85 4.85 0 0 1-1.01-.07z"/></svg>`,
+    twitter: `<svg viewBox="0 0 24 24"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>`,
+    linkedin: `<svg viewBox="0 0 24 24"><path d="M19 3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14m-.5 15.5v-5.3a3.26 3.26 0 0 0-3.26-3.26c-.85 0-1.84.52-2.28 1.3v-1.11h-2.79v8.37h2.79v-4.93c0-.77.62-1.4 1.39-1.4a1.4 1.4 0 0 1 1.4 1.4v4.93h2.75M6.88 8.56a1.68 1.68 0 0 0 1.68-1.68c0-.93-.75-1.69-1.68-1.69a1.69 1.69 0 0 0-1.69 1.69c0 .93.76 1.68 1.69 1.68m1.39 9.94v-8.37H5.5v8.37h2.77z"/></svg>`,
+    instagram: `<svg viewBox="0 0 24 24"><path d="M7.8 2h8.4C19.4 2 22 4.6 22 7.8v8.4a5.8 5.8 0 0 1-5.8 5.8H7.8C4.6 22 2 19.4 2 16.2V7.8A5.8 5.8 0 0 1 7.8 2m-.2 2A3.6 3.6 0 0 0 4 7.6v8.8C4 18.39 5.61 20 7.6 20h8.8a3.6 3.6 0 0 0 3.6-3.6V7.6C20 5.61 18.39 4 16.4 4H7.6m9.65 1.5a1.25 1.25 0 0 1 1.25 1.25A1.25 1.25 0 0 1 17.25 8 1.25 1.25 0 0 1 16 6.75a1.25 1.25 0 0 1 1.25-1.25M12 7a5 5 0 0 1 5 5 5 5 0 0 1-5 5 5 5 0 0 1-5-5 5 5 0 0 1 5-5m0 2a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3z"/></svg>`,
+    snapchat: `<svg viewBox="0 0 24 24"><path d="M12 2c2.7 0 4.6 1.8 4.9 4.5.1.7 0 1.4-.1 2.1.4-.1.9-.1 1.2.1.5.2.7.7.6 1.2-.1.5-.6.9-1.2 1-.3.1-.5.2-.7.3.4 1.1 1.3 2.1 2.6 2.6.5.2.8.7.7 1.2-.1.5-.5.8-1 .9-.7.1-1.3.3-1.8.6-.2.2-.3.5-.4.8-.1.4-.5.7-1 .7-.4 0-.9-.2-1.4-.4-.7-.3-1.4-.6-2.4-.6s-1.7.3-2.4.6c-.5.2-1 .4-1.4.4-.5 0-.9-.3-1-.7-.1-.3-.2-.6-.4-.8-.5-.3-1.1-.5-1.8-.6-.5-.1-.9-.4-1-.9-.1-.5.2-1 .7-1.2 1.3-.5 2.2-1.5 2.6-2.6-.2-.1-.4-.2-.7-.3-.6-.1-1.1-.5-1.2-1-.1-.5.1-1 .6-1.2.3-.2.8-.2 1.2-.1-.1-.7-.2-1.4-.1-2.1C7.4 3.8 9.3 2 12 2z"/></svg>`,
+    facebook: `<svg viewBox="0 0 24 24"><path d="M12 2.04c-5.5 0-10 4.49-10 10.02 0 5 3.66 9.15 8.44 9.9v-7H7.9v-2.9h2.54V9.85c0-2.51 1.49-3.89 3.78-3.89 1.09 0 2.23.19 2.23.19v2.47h-1.26c-1.24 0-1.63.77-1.63 1.56v1.88h2.78l-.45 2.9h-2.33v7a10 10 0 0 0 8.44-9.9c0-5.53-4.5-10.02-10-10.02z"/></svg>`,
+    youtube: `<svg viewBox="0 0 24 24"><path d="M23.5 6.2a3 3 0 0 0-2.1-2.1C19.5 3.5 12 3.5 12 3.5s-7.5 0-9.4.6A3 3 0 0 0 .5 6.2C0 8.1 0 12 0 12s0 3.9.5 5.8a3 3 0 0 0 2.1 2.1c1.9.6 9.4.6 9.4.6s7.5 0 9.4-.6a3 3 0 0 0 2.1-2.1C24 15.9 24 12 24 12s0-3.9-.5-5.8zM9.6 15.6V8.4l6.3 3.6-6.3 3.6z"/></svg>`,
+    telegram: `<svg viewBox="0 0 24 24"><path d="M9.78 18.65l.28-4.23 7.68-6.92c.34-.31-.07-.46-.52-.19L7.74 13.3 3.64 12c-.88-.25-.89-.86.2-1.3l15.97-6.16c.73-.33 1.43.18 1.15 1.3l-2.72 12.81c-.19.91-.74 1.13-1.5.71L12.6 16.3l-1.99 1.93c-.23.23-.42.42-.83.42z"/></svg>`
+  };
+
+  const btns = [];
+  const phVal = getVal("phone", ACTIVE_STORE.phone);
+  if (isEnabled("phone", phVal) && phVal) {
+    btns.push(`<a href="tel:${phVal}" title="هاتف / Phone" class="social-icon-btn" style="background:linear-gradient(135deg,#0284c7,#0369a1);">${ICONS.phone}</a>`);
+  }
+  const waVal = getVal("whatsapp", ACTIVE_STORE.whatsapp);
+  if (isEnabled("whatsapp", waVal) && waVal) {
+    const waNum = waVal.replace(/[^0-9]/g, "");
+    btns.push(`<a href="https://wa.me/${waNum}" target="_blank" rel="noopener" title="WhatsApp" class="social-icon-btn" style="background:linear-gradient(135deg,#16a34a,#15803d);">${ICONS.whatsapp}</a>`);
+  }
+  const emVal = getVal("email", ACTIVE_STORE.email);
+  if (isEnabled("email", emVal) && emVal) {
+    btns.push(`<a href="mailto:${emVal}" title="Email" class="social-icon-btn" style="background:linear-gradient(135deg,#7c3aed,#5b21b6);">${ICONS.email}</a>`);
+  }
+  const locVal = getVal("location", ACTIVE_STORE.address ? ("https://maps.google.com/?q=" + encodeURIComponent(ACTIVE_STORE.address)) : "");
+  if (isEnabled("location", locVal) && locVal) {
+    btns.push(`<a href="${normUrl(locVal)}" target="_blank" rel="noopener" title="الموقع / Location" class="social-icon-btn" style="background:linear-gradient(135deg,#ef4444,#b91c1c);">${ICONS.location}</a>`);
+  }
+
+  const socials = [
+    ["tiktok", "TikTok", "linear-gradient(135deg,#111827,#0f172a);border:1px solid #38bdf8"],
+    ["twitter", "X (Twitter)", "linear-gradient(135deg,#0f172a,#1e293b);border:1px solid #94a3b8"],
+    ["linkedin", "LinkedIn", "linear-gradient(135deg,#0a66c2,#004182)"],
+    ["instagram", "Instagram", "linear-gradient(135deg,#f59e0b,#ec4899,#8b5cf6)"],
+    ["snapchat", "Snapchat", "linear-gradient(135deg,#eab308,#ca8a04);color:#0f172a"],
+    ["facebook", "Facebook", "linear-gradient(135deg,#1877f2,#1d4ed8)"],
+    ["youtube", "YouTube", "linear-gradient(135deg,#dc2626,#991b1b)"],
+    ["telegram", "Telegram", "linear-gradient(135deg,#0ea5e9,#0284c7)"]
+  ];
+  socials.forEach(([key, title, bg]) => {
+    const v = getVal(key, "");
+    if (isEnabled(key, false) && v) {
+      btns.push(`<a href="${normUrl(v)}" target="_blank" rel="noopener" title="${title}" class="social-icon-btn" style="background:${bg};">${ICONS[key]}</a>`);
+    }
+  });
+
+  el.innerHTML = btns.join("") || "";
 }
 
 function updateQuickWaTotal(unitPrice) {
